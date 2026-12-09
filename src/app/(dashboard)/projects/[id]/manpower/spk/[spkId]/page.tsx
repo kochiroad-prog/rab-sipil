@@ -249,11 +249,11 @@ export default async function SpkDetailPage({
 
   return (
     <div className="space-y-6">
-      <div className="print:hidden flex items-center justify-between">
+      <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
         <Link href={`/projects/${id}/manpower/spk`} className="text-sm text-blue-700 hover:underline">
           &larr; Kembali ke Daftar SPK
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {['agreed', 'in_progress', 'done'].includes(spk.status) && (
             <form action={updateSpkStatus} className="flex items-center gap-2">
               <input type="hidden" name="id" value={spk.id} />

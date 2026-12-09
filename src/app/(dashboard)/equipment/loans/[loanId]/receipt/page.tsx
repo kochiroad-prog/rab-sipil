@@ -30,7 +30,7 @@ export default async function LoanReceiptPage({ params }: { params: Promise<{ lo
 
   return (
     <div className="space-y-4">
-      <div className="print:hidden flex items-center justify-between">
+      <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
         <Link href={equipment ? `/equipment/${equipment.id}` : '/equipment'} className="text-sm text-blue-700 hover:underline">
           &larr; Kembali
         </Link>

@@ -101,11 +101,11 @@ export default async function PurchaseOrderDetailPage({
 
   return (
     <div className="space-y-4">
-      <div className="print:hidden flex items-center justify-between">
+      <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
         <Link href={`/projects/${id}/purchasing`} className="text-sm text-blue-700 hover:underline">
           &larr; Kembali ke Purchasing
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {po.status === 'ordered' && (
             <form action={cancelPurchaseOrder}>
               <input type="hidden" name="id" value={po.id} />

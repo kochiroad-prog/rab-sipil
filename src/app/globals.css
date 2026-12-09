@@ -248,3 +248,17 @@ svg.lucide {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---- HP: tabel lebar bisa digeser, bukan terpotong ---- */
+@media (max-width: 767px) {
+  main table:not(.tabel-penuh) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  main select,
+  main input {
+    max-width: 100%;
+  }
+}

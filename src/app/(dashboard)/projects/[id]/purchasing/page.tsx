@@ -116,7 +116,7 @@ export default async function PurchasingPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <Link href={`/projects/${id}`} className="text-sm text-slate-500 hover:underline">
             &larr; Kembali ke {project.name}
@@ -127,7 +127,7 @@ export default async function PurchasingPage({
             Item RAB tanpa referensi AHSP atau AHSP tanpa komposisi bahan tidak ikut terhitung di sini.
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           <Link
             href={`/projects/${id}/warehouse`}
             className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"

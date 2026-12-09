@@ -129,11 +129,11 @@ export default async function QuotationDetailPage({
 
   return (
     <div className="space-y-4">
-      <div className="print:hidden flex items-center justify-between">
+      <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
         <Link href={`/projects/${id}/quotation`} className="text-sm text-blue-700 hover:underline">
           &larr; Kembali
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <QuotationStatusSelect quotationId={quotation.id} projectId={id} status={quotation.status} />
           {!diBawahBatas && (
             <>
