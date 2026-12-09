@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { cekBaris, presetUntuk, ringkasZona } from '../src/lib/borongan.ts'
 let gagal = 0
 const cek = (n: string, ok: boolean, i?: unknown) => { if (ok) console.log('  ✓', n); else { gagal++; console.log('  ✗', n, i ?? '') } }
-const p = process.argv[2] ?? '/tmp/borongan/data.json'
+const p = process.argv[2] ?? new URL('./fixtures/borongan-contoh.json', import.meta.url).pathname
 if (!fs.existsSync(p)) { console.log('data contoh tidak ada — lewati'); process.exit(0) }
 const { Z, SUB } = JSON.parse(fs.readFileSync(p, 'utf8'))
 let total = 0, jumZona = 0

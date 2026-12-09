@@ -103,7 +103,13 @@ function toPurchaseRow(
   let detail: string
   let unitMismatch = false
 
-  if (m.kind === 'linear' && (m.length_mm || 0) > 0) {
+  if (normText(componentUnit) === normText(m.unit)) {
+    // Komponen sudah dalam satuan beli (mis. "pail", "lembar", "zak") — jangan dikonversi lagi.
+    // Dulu cat 7,5 pail dari AHSP borongan dibagi daya sebar seolah m² → terbaca 1 pail.
+    purchaseQty = Math.ceil(costWasted)
+    purchaseUnit = m.unit
+    detail = `${round2(costQty)} ${m.unit}`
+  } else if (m.kind === 'linear' && (m.length_mm || 0) > 0) {
     const barM = (m.length_mm || 0) / 1000
     purchaseQty = barM > 0 ? Math.ceil(costWasted / barM) : Math.ceil(costWasted)
     purchaseUnit = 'batang'
