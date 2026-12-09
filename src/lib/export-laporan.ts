@@ -16,7 +16,7 @@ export type LaporanRow = {
 
 export function buildLaporanWorkbook(rows: LaporanRow[]) {
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'Estimator Sipil & Konstruksi'
+  wb.creator = 'GoStruc'
   wb.created = new Date()
 
   const ws = wb.addWorksheet('Laporan')

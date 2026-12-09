@@ -1,118 +1,120 @@
 'use client'
 
-import { useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { LogOut, Menu, X } from 'lucide-react'
-import { NAV } from './nav-items'
+import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { NAV, isActivePath } from './nav-items'
 
-function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate: () => void }) {
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
-
-  return (
-    <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-3">
-      {NAV.map((g) => (
-        <div key={g.group}>
-          <div className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-blue-200/70">
-            {g.group}
-          </div>
-          <div className="flex flex-col gap-1">
-            {g.items.map(({ href, label, icon: Icon }) => {
-              const active = isActive(href)
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={onNavigate}
-                  className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors ${
-                    active
-                      ? 'bg-white/15 font-medium text-white'
-                      : 'text-blue-100 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  <Icon size={18} strokeWidth={1.75} />
-                  {label}
-                </Link>
-              )
-            })}
-          </div>
-        </div>
-      ))}
-    </nav>
-  )
-}
-
-function UserFooter({
-  userEmail,
-  logoutAction,
-}: {
-  userEmail?: string | null
+type SidebarProps = {
+  pathname: string
+  collapsed?: boolean
+  onToggleCollapse?: () => void
+  onNavigate?: () => void
   logoutAction: () => void
-}) {
-  return (
-    <div className="mt-auto border-t border-white/10 px-4 pt-4">
-      <p className="truncate text-xs text-blue-100">{userEmail}</p>
-      <form action={logoutAction}>
-        <button className="mt-2 flex items-center gap-2 text-sm text-blue-100 hover:text-white">
-          <LogOut size={16} strokeWidth={1.75} />
-          Keluar
-        </button>
-      </form>
-    </div>
-  )
 }
 
+/** Panel navigasi samping GoStruc — glass panel melayang, bisa diciutkan jadi icon rail. */
 export default function Sidebar({
-  userEmail,
+  pathname,
+  collapsed = false,
+  onToggleCollapse,
+  onNavigate,
   logoutAction,
-}: {
-  userEmail?: string | null
-  logoutAction: () => void
-}) {
-  const pathname = usePathname()
-  const [open, setOpen] = useState(false)
-
+}: SidebarProps) {
   return (
-    <>
-      <div className="flex items-center justify-between border-b border-slate-200 bg-[#0c447c] px-4 py-3 text-white md:hidden">
-        <span className="font-semibold">Estimator Sipil</span>
-        <button
-          onClick={() => setOpen(true)}
-          aria-label="Buka menu"
-          className="rounded-md p-1.5 hover:bg-white/10"
-        >
-          <Menu size={22} />
-        </button>
-      </div>
+    <div className="glass flex h-full flex-col overflow-hidden rounded-[28px]">
+      {/* Brand */}
+      <Link
+        href="/dashboard"
+        onClick={onNavigate}
+        className={`flex h-[76px] shrink-0 items-center ${collapsed ? 'justify-center px-0' : 'px-6'}`}
+        aria-label="GoStruc — ke Dashboard"
+      >
+        {collapsed ? (
+          <Image src="/brand/gostruc-mark.png" alt="GoStruc" width={32} height={42} priority className="h-9 w-auto" />
+        ) : (
+          <Image src="/brand/gostruc-logo.png" alt="GoStruc Construction" width={160} height={51} priority className="h-10 w-auto" />
+        )}
+      </Link>
 
-      {open && (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-64 flex-col bg-[#0c447c] py-4">
-            <div className="flex items-center justify-between px-4 pb-4">
-              <span className="font-semibold text-white">Estimator Sipil</span>
-              <button
-                onClick={() => setOpen(false)}
-                aria-label="Tutup menu"
-                className="rounded-md p-1.5 text-white hover:bg-white/10"
-              >
-                <X size={20} />
-              </button>
+      <nav className={`flex flex-1 flex-col gap-5 overflow-y-auto pb-4 ${collapsed ? 'px-3' : 'px-3.5'}`}>
+        {NAV.map((g, gi) => (
+          <div key={g.group}>
+            {collapsed ? (
+              gi > 0 && <div className="mx-auto mb-3 h-px w-8 bg-slate-900/10" />
+            ) : (
+              <div className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                {g.group}
+              </div>
+            )}
+            <div className="flex flex-col gap-1">
+              {g.items.map(({ href, label, icon: Icon }) => {
+                const active = isActivePath(pathname, href)
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={onNavigate}
+                    title={collapsed ? label : undefined}
+                    aria-current={active ? 'page' : undefined}
+                    className={`group relative flex items-center gap-3 rounded-full p-1 text-[14px] transition-all duration-200 ${
+                      collapsed ? 'justify-center' : 'pr-3'
+                    } ${
+                      active
+                        ? 'bg-white font-semibold text-slate-900 shadow-[0_6px_20px_-10px_rgba(20,20,18,0.35)]'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
+                        active
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-900/[0.05] text-slate-600 group-hover:bg-slate-900/[0.08] group-hover:text-slate-900'
+                      }`}
+                    >
+                      <Icon size={17} />
+                    </span>
+                    {!collapsed && <span className="truncate">{label}</span>}
+                    {!collapsed && active && (
+                      <span className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-500 shadow-[0_0_0_4px_rgba(253,103,1,0.15)]" />
+                    )}
+                    {collapsed && (
+                      <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
+                        {label}
+                      </span>
+                    )}
+                  </Link>
+                )
+              })}
             </div>
-            <NavLinks pathname={pathname} onNavigate={() => setOpen(false)} />
-            <UserFooter userEmail={userEmail} logoutAction={logoutAction} />
           </div>
-        </div>
-      )}
+        ))}
+      </nav>
 
-      <aside className="hidden shrink-0 flex-col bg-[#0c447c] py-4 md:flex md:w-60">
-        <div className="px-4 pb-4">
-          <span className="text-base font-semibold text-white">Estimator Sipil</span>
-          <p className="text-xs text-blue-200">Konstruksi &amp; sipil</p>
-        </div>
-        <NavLinks pathname={pathname} onNavigate={() => {}} />
-        <UserFooter userEmail={userEmail} logoutAction={logoutAction} />
-      </aside>
-    </>
+      <div className={`flex shrink-0 gap-1.5 border-t border-slate-900/[0.06] p-3 ${collapsed ? 'flex-col items-center' : 'items-center'}`}>
+        {onToggleCollapse && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title={collapsed ? 'Perlebar menu' : 'Ciutkan menu'}
+            aria-label={collapsed ? 'Perlebar menu' : 'Ciutkan menu'}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900/[0.05] text-slate-600 transition hover:bg-slate-900/10 hover:text-slate-900"
+          >
+            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
+        )}
+        <form action={logoutAction} className={collapsed ? '' : 'flex-1'}>
+          <button
+            title="Keluar"
+            className={`flex h-10 items-center gap-2 rounded-full text-sm text-slate-600 transition hover:bg-red-50 hover:text-red-600 ${
+              collapsed ? 'w-10 justify-center bg-slate-900/[0.05]' : 'w-full px-3'
+            }`}
+          >
+            <LogOut size={17} />
+            {!collapsed && 'Keluar'}
+          </button>
+        </form>
+      </div>
+    </div>
   )
 }

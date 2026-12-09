@@ -87,7 +87,7 @@ export async function testWaConnection(_formData: FormData) {
     status = res.ok ? 'sent' : 'failed'
 
     if (res.ok && settings?.target_number) {
-      const send = await sendWaText(cfg, { to: settings.target_number, text: 'Tes koneksi Notifikasi WA — Estimator Sipil berhasil.' })
+      const send = await sendWaText(cfg, { to: settings.target_number, text: 'Tes koneksi Notifikasi WA — GoStruc berhasil.' })
       detail += send.ok ? ' Pesan tes terkirim.' : ` Gagal kirim pesan tes: ${send.detail}`
     }
   }

@@ -1,5 +1,9 @@
 import Link from 'next/link'
+import { ArrowRight } from 'lucide-react'
 import { register } from '../actions'
+import AuthShell, { authButton, authInput, authLabel } from '@/components/AuthShell'
+
+export const metadata = { title: 'Daftar' }
 
 export default async function RegisterPage({
   searchParams,
@@ -9,61 +13,42 @@ export default async function RegisterPage({
   const params = await searchParams
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">Daftar Akun</h1>
-        <p className="mt-1 text-sm text-slate-500">Estimator Sipil &amp; Konstruksi</p>
+    <AuthShell title="Buat akun GoStruc" subtitle="Mulai hitung RAB proyek konstruksi dalam hitungan menit.">
+      {params.error && <p className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{params.error}</p>}
 
-        {params.error && (
-          <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-            {params.error}
-          </p>
-        )}
+      <form action={register} className="mt-7 space-y-4">
+        <div>
+          <label className={authLabel}>Nama Lengkap</label>
+          <input name="full_name" type="text" required autoComplete="name" placeholder="Nama kamu" className={authInput} />
+        </div>
+        <div>
+          <label className={authLabel}>Email</label>
+          <input name="email" type="email" required autoComplete="email" placeholder="nama@perusahaan.com" className={authInput} />
+        </div>
+        <div>
+          <label className={authLabel}>Password</label>
+          <input
+            name="password"
+            type="password"
+            minLength={6}
+            required
+            autoComplete="new-password"
+            placeholder="Minimal 6 karakter"
+            className={authInput}
+          />
+        </div>
+        <button type="submit" className={`${authButton} !mt-7`}>
+          Daftar
+          <ArrowRight size={17} className="transition-transform group-hover:translate-x-0.5" />
+        </button>
+      </form>
 
-        <form action={register} className="mt-6 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Nama Lengkap</label>
-            <input
-              name="full_name"
-              type="text"
-              required
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Email</label>
-            <input
-              name="email"
-              type="email"
-              required
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Password</label>
-            <input
-              name="password"
-              type="password"
-              minLength={6}
-              required
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full rounded-md bg-slate-900 py-2 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            Daftar
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-slate-500">
-          Sudah punya akun?{' '}
-          <Link href="/login" className="font-medium text-slate-900 underline">
-            Masuk
-          </Link>
-        </p>
-      </div>
-    </div>
+      <p className="mt-7 text-center text-sm text-slate-500">
+        Sudah punya akun?{' '}
+        <Link href="/login" className="font-semibold text-brand-600 hover:underline">
+          Masuk
+        </Link>
+      </p>
+    </AuthShell>
   )
 }

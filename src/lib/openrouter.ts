@@ -15,7 +15,7 @@ export async function askOpenRouter(messages: ChatMessage[], model = 'openai/gpt
       'Content-Type': 'application/json',
       // opsional, dipakai OpenRouter untuk ranking/analytics
       'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
-      'X-Title': 'Estimator Sipil & Konstruksi',
+      'X-Title': 'GoStruc',
     },
     body: JSON.stringify({ model, messages }),
   })

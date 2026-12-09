@@ -1,16 +1,250 @@
 @import "tailwindcss";
+@import "@fontsource-variable/urbanist";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* ============================================================
+   GOSTRUC — Design System
+   Palet slate → netral hangat "ink", palet blue → oranye brand.
+   Semua halaman lama otomatis ikut tema baru tanpa ubah class.
+   ============================================================ */
+
+@theme {
+  --font-sans: "Urbanist Variable", "Urbanist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Urbanist Variable", "Urbanist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+
+  /* Brand oranye GoStruc (#FD6701) */
+  --color-brand-50: #fff5ed;
+  --color-brand-100: #ffe8d4;
+  --color-brand-200: #ffcda8;
+  --color-brand-300: #ffa970;
+  --color-brand-400: #ff8436;
+  --color-brand-500: #fd6701;
+  --color-brand-600: #ee5500;
+  --color-brand-700: #c54102;
+  --color-brand-800: #9c350b;
+  --color-brand-900: #7e2e0c;
+
+  /* "blue" dipetakan ke brand supaya aksen lama ikut oranye */
+  --color-blue-50: #fff5ed;
+  --color-blue-100: #ffe8d4;
+  --color-blue-200: #ffcda8;
+  --color-blue-300: #ffa970;
+  --color-blue-400: #ff8436;
+  --color-blue-500: #fd6701;
+  --color-blue-600: #ee5500;
+  --color-blue-700: #c54102;
+  --color-blue-800: #9c350b;
+  --color-blue-900: #7e2e0c;
+
+  /* "slate" → ink netral hangat, slate-900 = hitam pekat seperti pill aktif */
+  --color-slate-50: #f7f7f5;
+  --color-slate-100: #efefec;
+  --color-slate-200: #e5e5e1;
+  --color-slate-300: #d4d4cf;
+  --color-slate-400: #a3a39d;
+  --color-slate-500: #73736d;
+  --color-slate-600: #56564f;
+  --color-slate-700: #3d3d37;
+  --color-slate-800: #26261f;
+  --color-slate-900: #141412;
+  --color-slate-950: #0a0a09;
+
+  --color-ink: #141412;
+  --color-canvas: #f1f2ee;
+
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.375rem;
+  --radius-2xl: 1.75rem;
+  --radius-3xl: 2.25rem;
+
+  --shadow-soft: 0 1px 2px rgb(20 20 18 / 0.04), 0 8px 24px -12px rgb(20 20 18 / 0.12);
+  --shadow-float: 0 2px 4px rgb(20 20 18 / 0.04), 0 24px 48px -20px rgb(20 20 18 / 0.22);
+  --shadow-glow: 0 10px 30px -10px rgb(253 103 1 / 0.55);
+
+  --animate-rise: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade 0.9s ease both;
+  --animate-shimmer: shimmer 2.4s linear infinite;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f1f2ee;
+  --foreground: #141412;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv01";
+    letter-spacing: -0.005em;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
+  ::selection {
+    background: rgb(253 103 1 / 0.22);
+  }
+  td, th {
+    font-variant-numeric: tabular-nums;
+  }
+  button, [role="button"], a {
+    -webkit-user-select: none;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
+/* ---------- Latar global (gradien lembut seperti referensi) ---------- */
+.gs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 40rem at -10% -10%, rgb(220 238 214 / 0.75), transparent 60%),
+    radial-gradient(50rem 36rem at 110% 0%, rgb(255 226 200 / 0.55), transparent 60%),
+    radial-gradient(40rem 30rem at 60% 120%, rgb(226 228 240 / 0.7), transparent 60%),
+    linear-gradient(180deg, #f4f5f1 0%, #eeefeb 100%);
+}
+.gs-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(20 20 18 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(20 20 18 / 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
+}
+
+/* ---------- Glass surface ---------- */
+.glass {
+  background: rgb(255 255 255 / 0.62);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  box-shadow: var(--shadow-soft), inset 0 1px 0 rgb(255 255 255 / 0.8);
+}
+.glass-dark {
+  background: rgb(30 30 28 / 0.55);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  color: white;
+}
+
+/* ---------- Upgrade otomatis komponen lama ---------- */
+/* Kartu putih ber-border → kartu lembut dengan bayangan halus */
+main :where(.bg-white.border, .bg-white.rounded-xl, .bg-white.rounded-lg) {
+  box-shadow: var(--shadow-soft);
+}
+main :where(.bg-white.border-slate-200) {
+  border-color: rgb(20 20 18 / 0.06);
+}
+
+/* Tabel: header lebih rapi */
+main :where(thead) {
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+main :where(thead.bg-slate-50, thead .bg-slate-50) {
+  background: #f6f6f3;
+}
+
+/* Tombol utama gelap → pill hitam dengan hover glow oranye */
+main :where(.bg-slate-900) {
+  transition: background-color 0.2s, box-shadow 0.2s, transform 0.15s;
+}
+main :where(a.bg-slate-900, button.bg-slate-900):hover {
+  box-shadow: 0 8px 20px -8px rgb(20 20 18 / 0.5);
+}
+main :where(a.bg-slate-900, button.bg-slate-900):active {
+  transform: translateY(1px);
+}
+
+/* Fokus input konsisten (oranye) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--color-brand-400);
+  box-shadow: 0 0 0 4px rgb(253 103 1 / 0.14);
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input[type="checkbox"], input[type="radio"] {
+  accent-color: var(--color-brand-500);
+}
+
+/* Ikon lucide: garis lebih tipis & elegan */
+svg.lucide {
+  stroke-width: 1.75;
+}
+
+/* Scrollbar halus */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(20 20 18 / 0.18) transparent;
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb {
+  background: rgb(20 20 18 / 0.16);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover { background-color: rgb(20 20 18 / 0.3); }
+
+/* Angka besar ala dashboard */
+.num-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.text-gradient-brand {
+  background: linear-gradient(100deg, #141412 30%, #fd6701 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Cetak: buang elemen shell */
+@media print {
+  .gs-backdrop, .gs-chrome { display: none !important; }
+  .gs-content { padding: 0 !important; margin: 0 !important; }
+  main :where(.bg-white) { box-shadow: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

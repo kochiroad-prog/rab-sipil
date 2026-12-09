@@ -7,7 +7,7 @@ const CURRENCY_FMT = '#,##0'
 
 export function buildPurchasingWorkbook(project: Project, rows: PurchaseRow[]) {
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'Estimator Sipil & Konstruksi'
+  wb.creator = 'GoStruc'
   wb.created = new Date()
 
   const ws = wb.addWorksheet('Purchasing')

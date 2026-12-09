@@ -28,7 +28,7 @@ export function buildRabWorkbook(project: Project, rabItems: RabItem[], ahspDeta
   }
 
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'Estimator Sipil & Konstruksi'
+  wb.creator = 'GoStruc'
   wb.created = new Date()
 
   // ================= SHEET: Informasi =================

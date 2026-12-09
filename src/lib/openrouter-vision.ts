@@ -44,7 +44,7 @@ async function callVision(messages: { role: string; content: string | ChatConten
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
       'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
-      'X-Title': 'Estimator Sipil & Konstruksi',
+      'X-Title': 'GoStruc',
     },
     body: JSON.stringify({ model, messages, temperature: 0.2 }),
   })

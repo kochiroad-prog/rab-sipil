@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { logout } from '../(auth)/actions'
-import Sidebar from '@/components/Sidebar'
+import AppShell from '@/components/AppShell'
 
 export default async function DashboardLayout({
   children,
@@ -13,11 +13,12 @@ export default async function DashboardLayout({
   } = await supabase.auth.getUser()
 
   return (
-    <div className="flex min-h-screen">
-      <Sidebar userEmail={user?.email} logoutAction={logout} />
-      <main className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-6xl px-4 py-8 md:px-8">{children}</div>
-      </main>
-    </div>
+    <AppShell
+      userEmail={user?.email}
+      userName={(user?.user_metadata?.full_name as string | undefined) ?? null}
+      logoutAction={logout}
+    >
+      {children}
+    </AppShell>
   )
 }

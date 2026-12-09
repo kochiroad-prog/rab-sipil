@@ -1,4 +1,6 @@
-# Estimator Sipil & Konstruksi
+# GoStruc — Estimasi RAB Konstruksi & Sipil
+
+> Sebelumnya bernama *Estimator Sipil / RAB Sipil*.
 
 Aplikasi web untuk menyusun RAB (Rencana Anggaran Biaya) pekerjaan sipil & konstruksi:
 kalkulator RAB per proyek, database referensi AHSP (harga satuan pekerjaan), manajemen
