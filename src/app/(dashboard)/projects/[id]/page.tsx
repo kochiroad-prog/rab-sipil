@@ -100,6 +100,7 @@ export default async function ProjectDetailPage({
               judul: '1 · Estimasi & harga',
               links: [
                 { href: `/projects/${project.id}/takeoff`, t: 'Take-off Visual 2D/3D', utama: true },
+                { href: `/projects/${project.id}/borongan`, t: 'Borongan Tukang' },
                 { href: `/projects/${project.id}/volume`, t: 'Backup Volume' },
                 { href: `/projects/${project.id}/from-template`, t: 'Template' },
                 { href: `/projects/${project.id}/harga`, t: 'Harga & Margin', utama: true },
