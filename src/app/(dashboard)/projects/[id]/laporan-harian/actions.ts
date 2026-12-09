@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { notifyWa } from '@/lib/wa-notify'
 
 type Hasil = { ok: true } | { ok: false; error: string }
 
@@ -64,6 +65,15 @@ export async function simpanLaporan(projectId: string, f: LaporanForm): Promise<
     const { error: e } = await supabase.from('daily_report_volumes').insert(vols)
     if (e) return { ok: false, error: e.message }
   }
+
+  const { data: p } = await supabase.from('projects').select('name').eq('id', projectId).maybeSingle()
+  const gagal = vols.filter((v) => !v.lolos_qc).length
+  await notifyWa(
+    'laporan_harian',
+    `Laporan harian ${f.tanggal}\n${p?.name ?? ''}\nCuaca: ${f.cuaca || '-'} · Hadir: ${hadir.filter((h) => h.hadir).length}/${hadir.length}` +
+      `\nVolume tercatat: ${vols.length} item${gagal ? ` · ${gagal} GAGAL QC` : ''}` +
+      (f.kendala?.trim() ? `\nKendala: ${f.kendala.trim()}` : ''),
+  )
 
   revalidatePath(`/projects/${projectId}/laporan-harian`)
   revalidatePath(`/projects/${projectId}/manpower/spk`, 'layout')

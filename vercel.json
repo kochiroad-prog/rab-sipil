@@ -1,4 +1,5 @@
 {
+  "regions": ["sin1"],
   "crons": [
     { "path": "/api/cron/wa-retry", "schedule": "0 2 * * *" },
     { "path": "/api/cron/wa-digest", "schedule": "0 1 * * *" }

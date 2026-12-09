@@ -209,6 +209,8 @@ export type Labour = {
   ktp_url: string | null
   created_at: string
   updated_at: string
+  phone: string | null
+  bank_info: string | null
 }
 
 export type WorkActivity = {

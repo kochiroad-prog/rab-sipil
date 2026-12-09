@@ -19,6 +19,8 @@ export async function addLabour(formData: FormData) {
     kategori: String(formData.get('kategori') ?? 'lainnya'),
     level: String(formData.get('level') ?? 'regular'),
     daily_rate: Number(formData.get('daily_rate') ?? 0),
+    phone: String(formData.get('phone') ?? '').trim() || null,
+    bank_info: String(formData.get('bank_info') ?? '').trim() || null,
     borongan_multiplier: Number(formData.get('borongan_multiplier') ?? 1),
     notes: String(formData.get('notes') ?? '').trim() || null,
     photo_url: String(formData.get('photo_url') ?? '').trim() || null,

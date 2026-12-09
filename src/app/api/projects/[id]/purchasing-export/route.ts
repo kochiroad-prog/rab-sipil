@@ -48,7 +48,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     supabase.from('materials').select('*').range(from, to).returns<Material[]>(),
   )
 
-  const rows = aggregateMaterials(rabItems ?? [], componentsByAhspItem, materials)
+  const rows = aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien), componentsByAhspItem, materials)
 
   const wb = buildPurchasingWorkbook(project, rows)
   const buffer = await wb.xlsx.writeBuffer()

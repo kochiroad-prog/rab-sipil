@@ -71,7 +71,9 @@ export default function MesinHargaClient({
   pengaturan,
   risiko,
   notes,
+  peralatan = [],
 }: {
+  peralatan?: { id: string; name: string; tarif: number; kondisi: string }[]
   projectId: string
   baris: BarisRabInput[]
   extras: ExtraInput[]
@@ -195,7 +197,7 @@ export default function MesinHargaClient({
         <RisikoPanel projectId={projectId} awal={risiko} set={set} onTerapkan={(t, c) => setSet((s) => ({ ...s, target_margin_pct: t, contingency_pct: c }))} />
       </div>
 
-      <ExtrasPanel projectId={projectId} extrasRaw={extrasRaw} set={set} hasil={hasil} />
+      <ExtrasPanel projectId={projectId} extrasRaw={extrasRaw} set={set} hasil={hasil} peralatan={peralatan} />
 
       <MaterialKlienPanel baris={barisEfektif} mk={mk} onToggle={toggleMk} set={set} hasil={hasil} pending={pending} />
 
@@ -420,14 +422,16 @@ function RisikoPanel({
 }
 
 // ------------------------------------------------------------------
-const EXTRA_KOSONG = { kategori: 'pengawasan' as KategoriExtra, name: '', qty: 1, unit: 'ls', unit_cost: 0, markup_pct: 20, notes: '' }
+const EXTRA_KOSONG = { kategori: 'pengawasan' as KategoriExtra, name: '', qty: 1, unit: 'ls', unit_cost: 0, markup_pct: 20, notes: '', equipment_id: null as string | null }
 
 function ExtrasPanel({
   projectId,
   extrasRaw,
   set,
   hasil,
+  peralatan,
 }: {
+  peralatan: { id: string; name: string; tarif: number; kondisi: string }[]
   projectId: string
   extrasRaw: ProjectCostExtra[]
   set: PengaturanHarga
@@ -491,6 +495,30 @@ function ExtrasPanel({
               ))}
             </select>
           </label>
+          {form.kategori === 'sewa_alat' && peralatan.length > 0 && (
+            <label className="col-span-2 block md:col-span-7">
+              <span className="text-xs font-medium text-slate-600">Ambil dari database Peralatan (alat sendiri, tarif internal)</span>
+              <select
+                value={form.equipment_id ?? ''}
+                onChange={(e) => {
+                  const eq = peralatan.find((x) => x.id === e.target.value)
+                  setForm(
+                    eq
+                      ? { ...form, equipment_id: eq.id, name: `Sewa ${eq.name}`, unit: 'hari', unit_cost: eq.tarif || form.unit_cost }
+                      : { ...form, equipment_id: null },
+                  )
+                }}
+                className={`${inputDasar} mt-1`}
+              >
+                <option value="">— alat sewa dari luar (isi manual) —</option>
+                {peralatan.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name} · {x.tarif ? `${rp(x.tarif)}/hari` : 'tarif belum diisi'} · {x.kondisi}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="col-span-2 block">
             <span className="text-xs font-medium text-slate-600">Nama biaya</span>
             <input
@@ -578,6 +606,7 @@ function ExtrasPanel({
                                 unit_cost: Number(e.unit_cost),
                                 markup_pct: Number(e.markup_pct),
                                 notes: e.notes ?? '',
+                                equipment_id: (e as ProjectCostExtra & { equipment_id?: string | null }).equipment_id ?? null,
                               })
                             }
                             className="rounded-full p-1.5 text-slate-400 hover:bg-slate-900/5 hover:text-slate-800"

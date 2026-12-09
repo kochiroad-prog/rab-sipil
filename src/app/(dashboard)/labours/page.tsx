@@ -56,6 +56,8 @@ export default async function LaboursPage() {
           </select>
           <input name="name" required placeholder="Nama" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
           <input name="daily_rate" type="number" step="1000" required placeholder="Upah harian" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
+          <input name="phone" inputMode="tel" placeholder="No. HP / WhatsApp" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
+          <input name="bank_info" placeholder="Rekening (mis. BCA 1234567890 a.n. Darto)" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-4" />
           <PhotoUploadInput name="photo_url" bucket="labour-photos" label="Foto Profil (opsional)" className="sm:col-span-3" />
           <PhotoUploadInput name="ktp_url" bucket="labour-photos" label="KTP / Identitas (opsional)" className="sm:col-span-3" />
           <button className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:col-span-1">
@@ -91,7 +93,13 @@ export default async function LaboursPage() {
                   </td>
                   <td className="px-4 py-3 text-slate-500">{SKILL_LABEL[l.kategori]}</td>
                   <td className="px-4 py-3 text-slate-600 capitalize">{l.level}</td>
-                  <td className="px-4 py-3 text-slate-900">{l.name}</td>
+                  <td className="px-4 py-3 text-slate-900">
+                    {l.name}
+                    {(l.phone || l.bank_info) && (
+                      <span className="block text-[11px] text-slate-500">{[l.phone, l.bank_info].filter(Boolean).join(' · ')}</span>
+                    )}
+                    {!l.phone && <span className="block text-[11px] text-amber-600">HP belum diisi</span>}
+                  </td>
                   <td className="px-4 py-3 text-right text-slate-600">{formatRupiah(l.daily_rate)}</td>
                   <td className="px-4 py-3 text-right">
                     {l.owner_id === user?.id && (

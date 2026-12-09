@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import type { CompanyProfile, Project, PurchaseOrder, PurchaseOrderItem } from '@/types/database'
 import PrintButton from '@/components/PrintButton'
+import UnduhPdf from '@/components/pdf/UnduhPdf'
+import { rupiahPdf, tanggalPdf, type DokumenPdf } from '@/lib/pdf-gostruc'
 import PhotoUploadInput from '@/components/PhotoUploadInput'
 import { recordInvoice } from '@/app/(dashboard)/purchasing/actions'
 import { receivePurchaseOrderToWarehouse } from '../../../warehouse/actions'
@@ -59,6 +61,43 @@ export default async function PurchaseOrderDetailPage({
     .maybeSingle()
 
   const retensi = (po.total_amount * po.retensi_pct) / 100
+  const namaPerusahaan = companyProfile?.company_name || 'Nama Perusahaan Anda'
+  const dokumen: DokumenPdf = {
+    jenis: 'Purchase Order',
+    nomor: po.po_number,
+    tanggal: tanggalPdf(po.po_date),
+    status: STATUS_LABEL[po.status] ?? po.status,
+    perusahaan: { nama: namaPerusahaan, alamat: companyProfile?.address, telepon: companyProfile?.phone, email: companyProfile?.email },
+    kepada: { judul: 'Kepada Supplier', baris: [po.supplier_name || '-'] },
+    info: [
+      ['Proyek', project.name],
+      ['Lokasi', project.location || '-'],
+      ['Jumlah item', `${items.length} material`],
+    ],
+    paragrafAwal: ['Mohon disiapkan dan dikirim material berikut ke lokasi proyek di atas. Harap sertakan nomor PO ini pada surat jalan dan invoice.'],
+    tabel: [
+      {
+        kolom: [
+          { judul: 'No', lebar: 9 },
+          { judul: 'Material' },
+          { judul: 'Qty', kanan: true, lebar: 16 },
+          { judul: 'Sat', lebar: 14 },
+          { judul: 'Harga', kanan: true, lebar: 30 },
+          { judul: 'Jumlah', kanan: true, lebar: 32 },
+        ],
+        baris: items.map((it, i) => [String(i + 1), it.material_name ?? '', String(it.qty), it.unit ?? '', rupiahPdf(it.unit_price), rupiahPdf(it.total)]),
+      },
+    ],
+    ringkasan: [
+      ...(po.retensi_pct > 0 ? [{ label: `Retensi (${po.retensi_pct}%)`, nilai: rupiahPdf(retensi) }] : []),
+      { label: 'Total PO', nilai: rupiahPdf(po.total_amount), utama: true },
+    ],
+    ttd: [
+      { judul: 'Dipesan oleh,', nama: namaPerusahaan, jabatan: 'Purchasing' },
+      { judul: 'Diterima oleh,', nama: po.supplier_name || '', jabatan: 'Supplier' },
+    ],
+    namaFile: `${po.po_number || 'PO'}.pdf`,
+  }
 
   return (
     <div className="space-y-4">
@@ -89,7 +128,8 @@ export default async function PurchaseOrderDetailPage({
           {po.received && (
             <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-700">Sudah diterima di gudang</span>
           )}
-          <PrintButton label="Cetak PO" />
+          <PrintButton label="Cetak" />
+          <UnduhPdf dokumen={dokumen} label="Unduh PDF PO" />
         </div>
       </div>
 

@@ -32,7 +32,7 @@ export async function tambahUangMasuk(
   })
   if (error) return { ok: false, error: error.message }
   const { data: p } = await supabase.from('projects').select('name').eq('id', projectId).maybeSingle()
-  await notifyWa('pembayaran_berhasil', `Uang masuk dari klien\nProyek: ${p?.name ?? '-'}\nJenis: ${jenis.toUpperCase()}\nJumlah: ${rp(amount)}`)
+  await notifyWa('uang_masuk', `Uang masuk dari klien\nProyek: ${p?.name ?? '-'}\nJenis: ${jenis.toUpperCase()}\nJumlah: ${rp(amount)}`)
   segarkan(projectId)
   return { ok: true }
 }
@@ -76,7 +76,7 @@ export async function mulaiProduksi(projectId: string): Promise<Hasil> {
     .eq('id', projectId)
   if (error) return { ok: false, error: error.message }
   await notifyWa(
-    'spk_disetujui',
+    'produksi_mulai',
     `Proyek masuk PRODUKSI\n${k.data.project.name}\nHarga jual: ${rp(k.harga.harga_jual)}\nMargin: ${potret.margin_pct}%`,
   )
   segarkan(projectId)

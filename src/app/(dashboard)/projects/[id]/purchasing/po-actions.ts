@@ -14,8 +14,8 @@ export async function createPurchaseOrder(formData: FormData) {
   if (!user) return
 
   const projectId = String(formData.get('project_id') ?? '')
-  const supplierId = String(formData.get('supplier_id') ?? '').trim() || null
-  const supplierName = String(formData.get('supplier_name') ?? '').trim() || null
+  let supplierId = String(formData.get('supplier_id') ?? '').trim() || null
+  let supplierName = String(formData.get('supplier_name') ?? '').trim() || null
   const retensiPct = Number(formData.get('retensi_pct') ?? 0)
   const itemsRaw = String(formData.get('items_json') ?? '[]')
 
@@ -32,6 +32,30 @@ export async function createPurchaseOrder(formData: FormData) {
   // PO adalah komitmen uang keluar — hanya untuk proyek yang sudah produksi.
   const gerbang = await periksaUangKeluar(supabase, [projectId])
   if (!gerbang.ok) throw new Error(gerbang.alasan)
+
+  // Supplier diketik manual → pakai master yang namanya sama, atau daftarkan
+  // ke menu Supplier. Material yang belum punya supplier ikut ditautkan supaya
+  // PO berikutnya langsung terkelompok — user tinggal melengkapi kontaknya.
+  if (!supplierId && supplierName && supplierName.toLowerCase() !== 'tanpa supplier') {
+    const { data: ada } = await supabase.from('suppliers').select('id, name').ilike('name', supplierName).limit(1).maybeSingle()
+    if (ada) {
+      supplierId = ada.id
+      supplierName = ada.name
+    } else {
+      const { data: baru } = await supabase
+        .from('suppliers')
+        .insert({ owner_id: user.id, name: supplierName, notes: 'Didaftarkan otomatis dari PO — lengkapi kota, telepon & rekening.' })
+        .select('id')
+        .single()
+      supplierId = baru?.id ?? null
+    }
+    const idMaterial = items.map((it) => it.materialId).filter((x): x is string => !!x)
+    if (supplierId && idMaterial.length) {
+      await supabase.from('materials').update({ supplier_id: supplierId }).in('id', idMaterial).is('supplier_id', null)
+    }
+    revalidatePath('/suppliers')
+    revalidatePath('/materials')
+  }
 
   const totalAmount = items.reduce((sum, it) => sum + it.qty * it.unitPrice, 0)
 

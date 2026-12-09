@@ -56,15 +56,46 @@ export async function createSpk(formData: FormData) {
   const projectId = String(formData.get('project_id') ?? '')
   if (!projectId) return
 
+  // ---- Integrasi master Tenaga Kerja: pilih yang ada, atau daftarkan yang baru ----
+  const peran = (['mandor', 'tukang', 'kenek'] as const).find((p) => p === formData.get('peran')) ?? 'tukang'
+  const porsi = { mandor: 70, tukang: 80, kenek: 90 }[peran]
+  let labourId = strOrNull(formData, 'labour_id')
+  const workerName = strOrNull(formData, 'worker_name')
+  const workerPhone = strOrNull(formData, 'worker_phone')
+  if (labourId) {
+    const { data: lab } = await supabase.from('labours').select('id, phone, owner_id').eq('id', labourId).maybeSingle()
+    if (!lab) labourId = null
+    // HP yang baru dilengkapi di SPK ikut tersimpan ke master (hanya bila masih kosong & milik sendiri)
+    else if (!lab.phone && workerPhone && lab.owner_id === user.id) await supabase.from('labours').update({ phone: workerPhone }).eq('id', lab.id)
+  }
+  if (!labourId && workerName) {
+    const { data: baru } = await supabase
+      .from('labours')
+      .insert({
+        owner_id: user.id,
+        name: workerName,
+        phone: workerPhone,
+        kategori: peran === 'mandor' ? 'mandor' : peran === 'kenek' ? 'helper' : 'lainnya',
+        daily_rate: 0,
+        notes: 'Didaftarkan otomatis dari SPK — lengkapi kategori, upah harian & rekening.',
+      })
+      .select('id')
+      .single()
+    labourId = baru?.id ?? null
+  }
+
   const { data: spk, error } = await supabase
     .from('manpower_spk')
     .insert({
       owner_id: user.id,
       project_id: projectId,
+      labour_id: labourId,
+      peran,
+      porsi_tetap_pct: porsi,
       manpower_plan_id: strOrNull(formData, 'manpower_plan_id'),
       client_name: strOrNull(formData, 'client_name'),
-      worker_name: strOrNull(formData, 'worker_name'),
-      worker_phone: strOrNull(formData, 'worker_phone'),
+      worker_name: workerName,
+      worker_phone: workerPhone,
       spk_date: strOrNull(formData, 'spk_date') ?? new Date().toISOString().slice(0, 10),
       start_date: strOrNull(formData, 'start_date'),
       end_date: strOrNull(formData, 'end_date'),

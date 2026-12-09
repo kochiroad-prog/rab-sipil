@@ -19,7 +19,7 @@ export default async function TakeoffPage({ params }: { params: Promise<{ id: st
     supabase.from('takeoff_sheets').select('id, name, image_url, width, height, px_per_m, sort_order').eq('project_id', id).order('sort_order'),
     supabase
       .from('takeoff_marks')
-      .select('id, sheet_id, tipe, label, warna, points, tinggi, tebal, pengurang, ahsp_item_id')
+      .select('id, sheet_id, tipe, label, warna, points, tinggi, tebal, pengurang, ahsp_item_id, kategori, preset, params, tautan')
       .eq('project_id', id)
       .order('created_at'),
   ])

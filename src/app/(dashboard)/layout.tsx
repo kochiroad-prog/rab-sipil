@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { logout } from '../(auth)/actions'
 import AppShell from '@/components/AppShell'
@@ -11,6 +12,9 @@ export default async function DashboardLayout({
   const {
     data: { user },
   } = await supabase.auth.getUser()
+  // Semua halaman di grup ini wajib login — jangan bergantung pada daftar
+  // rute di middleware (menu baru seperti /keuangan pernah tidak tercantum).
+  if (!user) redirect('/login')
 
   return (
     <AppShell

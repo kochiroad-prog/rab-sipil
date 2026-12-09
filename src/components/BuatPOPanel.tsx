@@ -14,7 +14,9 @@ export default function BuatPOPanel({
   projectId,
   rows,
   supplierByMaterialId,
+  suppliers = [],
 }: {
+  suppliers?: { id: string; name: string }[]
   projectId: string
   rows: PurchaseRow[]
   supplierByMaterialId: Record<string, SupplierInfo>
@@ -34,12 +36,18 @@ export default function BuatPOPanel({
 
   const [selected, setSelected] = useState<Record<string, boolean>>({})
   const [retensi, setRetensi] = useState<Record<string, string>>({})
+  const [namaSupplier, setNamaSupplier] = useState<Record<string, string>>({})
 
   if (groups.length === 0) return null
 
   return (
     <div className="space-y-4">
       <h3 className="font-medium text-slate-900">Buat PO per Supplier</h3>
+      <datalist id="daftar-supplier">
+        {suppliers.map((x) => (
+          <option key={x.id} value={x.name} />
+        ))}
+      </datalist>
       {groups.map((g) => {
         const groupKey = g.supplier.id ?? `noname:${g.supplier.name}`
         const checkedRows = g.rows.filter((r) => selected[`${groupKey}:${r.key}`] !== false)
@@ -72,8 +80,26 @@ export default function BuatPOPanel({
             </div>
             <form action={createPurchaseOrder} className="mt-3 flex flex-wrap items-center gap-2">
               <input type="hidden" name="project_id" value={projectId} />
-              <input type="hidden" name="supplier_id" value={g.supplier.id ?? ''} />
-              <input type="hidden" name="supplier_name" value={g.supplier.name} />
+              {g.supplier.id ? (
+                <>
+                  <input type="hidden" name="supplier_id" value={g.supplier.id} />
+                  <input type="hidden" name="supplier_name" value={g.supplier.name} />
+                </>
+              ) : (
+                <>
+                  <input type="hidden" name="supplier_id" value={suppliers.find((x) => x.name.toLowerCase() === (namaSupplier[groupKey] ?? '').trim().toLowerCase())?.id ?? ''} />
+                  <input
+                    name="supplier_name"
+                    list="daftar-supplier"
+                    required
+                    value={namaSupplier[groupKey] ?? ''}
+                    onChange={(e) => setNamaSupplier((p) => ({ ...p, [groupKey]: e.target.value }))}
+                    placeholder="Pilih / ketik supplier"
+                    title="Nama baru otomatis didaftarkan ke menu Supplier"
+                    className="w-52 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-sm"
+                  />
+                </>
+              )}
               <input
                 type="hidden"
                 name="items_json"

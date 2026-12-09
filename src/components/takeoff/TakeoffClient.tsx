@@ -10,6 +10,7 @@ import {
   Hand,
   Hash,
   Layers,
+  LibraryBig,
   Loader2,
   Maximize,
   Minus,
@@ -19,24 +20,33 @@ import {
   Ruler,
   Send,
   Square,
-  Trash2,
   Undo2,
   X,
 } from 'lucide-react'
-import AhspCombobox, { type AhspOption } from '@/components/AhspCombobox'
+import type { AhspOption } from '@/components/AhspCombobox'
 import { uploadToBucket } from '@/lib/upload-client'
 import { isPdfFile, pdfToImageBlobs } from '@/lib/pdf-to-images'
 import {
   TIPE_INFO,
   lurusKan,
   pxPerMDariKalibrasi,
-  rekapPerAhsp,
   satuanSetara,
   tempel,
   ukur,
   type Titik,
   type TipeUkur,
 } from '@/lib/takeoff-ukur'
+import {
+  KATEGORI,
+  KATEGORI_BY_KEY,
+  PRESET_BY_KEY,
+  bukaanMark,
+  kontribusiMark,
+  rekapTakeoff,
+  tautanOtomatis,
+  type PresetDef,
+} from '@/lib/takeoff-pustaka'
+import { IkonKategori, KartuPekerjaan, PustakaModal } from './PustakaTakeoff'
 import {
   hapusLembar,
   hapusMark,
@@ -91,6 +101,9 @@ export default function TakeoffClient({
   const [view, setView] = useState({ s: 0.2, tx: 0, ty: 0 })
   const [uploading, setUploading] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null)
+  const [presetAktif, setPresetAktif] = useState<string | null>(null)
+  const [pustakaBuka, setPustakaBuka] = useState(false)
+  const [kartuId, setKartuId] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const wrapRef = useRef<HTMLDivElement>(null)
   const panRef = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null)
@@ -156,23 +169,39 @@ export default function TakeoffClient({
       const info = TIPE_INFO[tipe]
       if (pts.length < info.minTitik) return
       setDraft([])
+      const preset = presetAktif ? PRESET_BY_KEY.get(presetAktif) : undefined
+      const pakaiPreset = preset && preset.tipe === tipe ? preset : undefined
+      const awal = (k: string) => pakaiPreset?.params.find((d) => d.key === k)?.awal
       const r = await simpanMark(projectId, {
         sheet_id: sheet.id,
         tipe,
-        label: `${info.label} ${marks.filter((m) => m.tipe === tipe).length + 1}`,
-        warna: info.warna,
+        label: pakaiPreset
+          ? `${pakaiPreset.label} ${marks.filter((m) => m.preset === pakaiPreset.key).length + 1}`
+          : `${info.label} ${marks.filter((m) => m.tipe === tipe && !m.preset).length + 1}`,
+        warna: pakaiPreset ? (KATEGORI_BY_KEY.get(pakaiPreset.kategori)?.warna ?? info.warna) : info.warna,
         points: pts,
-        tinggi: tipe === 'dinding' ? 3 : null,
-        tebal: tipe === 'plat' ? 0.12 : null,
+        tinggi: tipe === 'dinding' ? (awal('tinggi') ?? 3) : null,
+        tebal: tipe === 'plat' ? (awal('tebal') ?? 0.12) : null,
         pengurang: 0,
         ahsp_item_id: null,
+        preset: pakaiPreset?.key ?? null,
+        kategori: pakaiPreset?.kategori ?? null,
+        params: {},
+        tautan: pakaiPreset ? tautanOtomatis(pakaiPreset, ahspItems) : {},
       })
       if (!r.ok) return setMsg({ ok: false, t: r.error })
       setMarks((ms) => [...ms, r.data])
       setSelId(r.data.id)
     },
-    [alat, sheet, projectId, marks],
+    [alat, sheet, projectId, marks, presetAktif, ahspItems],
   )
+  const pilihPreset = (p: PresetDef) => {
+    setPresetAktif(p.key)
+    setAlat(p.tipe)
+    setDraft([])
+    setPustakaBuka(false)
+    setMsg({ ok: true, t: `Alat aktif: ${p.label}. ${TIPE_INFO[p.tipe].bantuan}.` })
+  }
 
   // ---------- keyboard ----------
   useEffect(() => {
@@ -183,10 +212,12 @@ export default function TakeoffClient({
       if (e.key === 'Enter' && draft.length) selesai(draft)
       else if (e.key === 'Escape') setDraft([])
       else if (e.key === 'Backspace' && draft.length) setDraft((d) => d.slice(0, -1))
+      else if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) setPustakaBuka(true)
       else {
         const a = ALAT.find((x) => x.kunci.toLowerCase() === e.key.toLowerCase())
         if (a && !e.ctrlKey && !e.metaKey) {
           setAlat(a.key)
+          setPresetAktif(null)
           setDraft([])
         }
       }
@@ -292,28 +323,8 @@ export default function TakeoffClient({
     }
   }
 
-  // ---------- simpan perubahan detail ----------
-  const ubahSel = (patch: Partial<MarkRow>) => {
-    if (!sel) return
-    const baru = { ...sel, ...patch }
-    setMarks((ms) => ms.map((m) => (m.id === sel.id ? baru : m)))
-    start(async () => {
-      const r = await simpanMark(projectId, baru)
-      if (!r.ok) setMsg({ ok: false, t: r.error })
-    })
-  }
-  const hapusSel = () => {
-    if (!sel || !confirm(`Hapus "${sel.label}"?`)) return
-    const id = sel.id
-    setMarks((ms) => ms.filter((m) => m.id !== id))
-    setSelId(null)
-    start(async () => {
-      const r = await hapusMark(projectId, id)
-      if (!r.ok) setMsg({ ok: false, t: r.error })
-    })
-  }
-
-  const rekap = useMemo(() => rekapPerAhsp(marks as never, (m) => skalaMark(m as { sheet_id?: string })), [marks, skalaMark])
+  const rekap = useMemo(() => rekapTakeoff(marks, (m) => skalaMark(m)), [marks, skalaMark])
+  const kartu = marks.find((m) => m.id === kartuId) ?? null
   const kirim = () =>
     start(async () => {
       const r = await kirimKeRab(projectId)
@@ -417,12 +428,21 @@ export default function TakeoffClient({
               <div className="glass relative h-[68vh] min-h-[460px] overflow-hidden rounded-[28px]">
                 {/* toolbar */}
                 <div className="absolute left-3 top-3 z-10 flex flex-col gap-1 rounded-[20px] bg-white/90 p-1.5 shadow-lg backdrop-blur">
+                  <button
+                    title="Pustaka pekerjaan (B)"
+                    onClick={() => setPustakaBuka(true)}
+                    className={`flex h-9 w-9 items-center justify-center rounded-full transition ${presetAktif ? 'bg-brand-500 text-white' : 'bg-brand-50 text-brand-600 hover:bg-brand-100'}`}
+                  >
+                    <LibraryBig size={17} />
+                  </button>
+                  <div className="my-0.5 h-px bg-slate-900/10" />
                   {ALAT.map((a) => (
                     <button
                       key={a.key}
                       title={`${a.label} (${a.kunci})`}
                       onClick={() => {
                         setAlat(a.key)
+                        setPresetAktif(null)
                         setDraft([])
                       }}
                       className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
@@ -443,6 +463,25 @@ export default function TakeoffClient({
                     <Maximize size={15} />
                   </button>
                 </div>
+
+                {presetAktif && PRESET_BY_KEY.get(presetAktif) && (() => {
+                  const pr = PRESET_BY_KEY.get(presetAktif)!
+                  const k = KATEGORI_BY_KEY.get(pr.kategori)!
+                  return (
+                    <div className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-white/95 py-1 pl-1 pr-2 shadow-lg backdrop-blur">
+                      <IkonKategori kategori={pr.kategori} size={14} />
+                      <span className="text-xs">
+                        <span className="font-semibold" style={{ color: k.warna }}>{k.label}</span>
+                        <span className="text-slate-400"> · </span>
+                        <span className="font-semibold text-slate-900">{pr.label}</span>
+                      </span>
+                      <button onClick={() => setPustakaBuka(true)} className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-brand-600 hover:bg-brand-50">Ganti</button>
+                      <button onClick={() => { setPresetAktif(null); setAlat('pilih'); setDraft([]) }} className="text-slate-400 hover:text-slate-700" aria-label="Lepas pekerjaan">
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )
+                })()}
 
                 {/* petunjuk */}
                 <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center justify-between gap-2">
@@ -493,7 +532,17 @@ export default function TakeoffClient({
                           setSelId(m.id)
                         }
                         return (
-                          <g key={m.id} onPointerUp={pilih} className={alat === 'pilih' ? 'cursor-pointer' : ''}>
+                          <g
+                            key={m.id}
+                            onPointerUp={pilih}
+                            onDoubleClick={(e) => {
+                              if (alat !== 'pilih') return
+                              e.stopPropagation()
+                              setSelId(m.id)
+                              setKartuId(m.id)
+                            }}
+                            className={alat === 'pilih' ? 'cursor-pointer' : ''}
+                          >
                             {m.tipe === 'jumlah' ? (
                               m.points.map((p, i) => (
                                 <circle key={i} cx={p.x} cy={p.y} r={7 / s} fill={m.warna} fillOpacity={0.85} stroke="#fff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
@@ -587,64 +636,49 @@ export default function TakeoffClient({
           {/* ================= panel ================= */}
           <div className="space-y-4">
             {sel ? (
-              <section className="glass rounded-[24px] p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{TIPE_INFO[sel.tipe].label}</p>
-                  <button onClick={() => setSelId(null)} className="text-slate-400 hover:text-slate-700" aria-label="Tutup">
-                    <X size={16} />
-                  </button>
-                </div>
-                <input
-                  value={sel.label}
-                  onChange={(e) => setMarks((ms) => ms.map((m) => (m.id === sel.id ? { ...m, label: e.target.value } : m)))}
-                  onBlur={(e) => ubahSel({ label: e.target.value })}
-                  className="mt-2 w-full rounded-xl border border-slate-900/10 bg-white px-3 py-2 text-sm font-semibold"
-                />
-                {(() => {
-                  const h = ukur(sel, skalaMark(sel))
-                  return (
-                    <div className="mt-3 rounded-2xl bg-slate-900 p-4 text-white">
-                      <p className="num-display text-3xl">
-                        {fmt(h.nilai)} <span className="text-base text-white/60">{h.satuan}</span>
-                      </p>
-                      <p className="mt-1 text-xs text-white/60">{h.info}</p>
+              (() => {
+                const pr = sel.preset ? PRESET_BY_KEY.get(sel.preset) : undefined
+                const k = pr ? KATEGORI_BY_KEY.get(pr.kategori) : undefined
+                const kon = kontribusiMark(sel, skalaMark(sel))
+                const tertaut = kon.filter((x) => x.ahsp_item_id).length
+                return (
+                  <section className="glass overflow-hidden rounded-[24px]">
+                    <div className="flex items-start gap-3 p-4" style={{ background: k ? `${k.warna}12` : undefined }}>
+                      <IkonKategori kategori={sel.kategori} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: k?.warna ?? '#64748b' }}>
+                          {k?.label ?? 'Ukuran bebas'} · {TIPE_INFO[sel.tipe].label}
+                        </p>
+                        <p className="truncate font-semibold text-slate-900">{sel.label}</p>
+                      </div>
+                      <button onClick={() => setSelId(null)} className="text-slate-400 hover:text-slate-700" aria-label="Tutup">
+                        <X size={16} />
+                      </button>
                     </div>
-                  )
-                })()}
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  {sel.tipe === 'dinding' && (
-                    <AngkaKecil key={`t-${sel.id}-${sel.tinggi}`} label="Tinggi (m)" value={sel.tinggi ?? 0} onCommit={(v) => ubahSel({ tinggi: v })} />
-                  )}
-                  {sel.tipe === 'plat' && <AngkaKecil key={`b-${sel.id}-${sel.tebal}`} label="Tebal (m)" value={sel.tebal ?? 0} onCommit={(v) => ubahSel({ tebal: v })} />}
-                  {(sel.tipe === 'dinding' || sel.tipe === 'luas') && (
-                    <AngkaKecil key={`p-${sel.id}-${sel.pengurang}`} label={sel.tipe === 'dinding' ? 'Bukaan pintu/jendela (m²)' : 'Pengurang (m²)'} value={sel.pengurang} onCommit={(v) => ubahSel({ pengurang: v })} />
-                  )}
-                  <label className="block">
-                    <span className="text-[11px] text-slate-500">Warna</span>
-                    <input type="color" value={sel.warna} onChange={(e) => ubahSel({ warna: e.target.value })} className="mt-1 h-9 w-full cursor-pointer rounded-xl border border-slate-900/10 bg-white" />
-                  </label>
-                </div>
-                <div className="mt-3">
-                  <span className="text-[11px] text-slate-500">Item pekerjaan AHSP</span>
-                  <AhspCombobox
-                    key={sel.id}
-                    items={ahspItems}
-                    name="ahsp"
-                    defaultSelected={sel.ahsp_item_id ? (ahspById.get(sel.ahsp_item_id) ?? null) : null}
-                    onSelect={(a) => ubahSel({ ahsp_item_id: a?.id ?? null })}
-                  />
-                  {sel.ahsp_item_id &&
-                    ahspById.get(sel.ahsp_item_id) &&
-                    satuanSetara(ahspById.get(sel.ahsp_item_id)!.unit) !== satuanSetara(ukur(sel, null).satuan) && (
-                      <p className="mt-1 text-xs text-amber-700">
-                        Satuan AHSP ({ahspById.get(sel.ahsp_item_id)!.unit}) tidak sama dengan hasil ukur ({ukur(sel, null).satuan}) — baris ini tidak akan dikirim.
-                      </p>
-                    )}
-                </div>
-                <button onClick={hapusSel} className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-red-600 hover:underline">
-                  <Trash2 size={13} /> Hapus ukuran
-                </button>
-              </section>
+                    <ul className="space-y-1 px-4 pb-1">
+                      {kon.map((x) => (
+                        <li key={x.kunci} className="flex items-baseline justify-between gap-2 border-b border-slate-900/5 py-1.5 last:border-0">
+                          <span className="min-w-0 truncate text-xs text-slate-600">
+                            {!x.ahsp_item_id && <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" />}
+                            {x.label}
+                          </span>
+                          <span className="shrink-0 text-sm font-semibold text-slate-900">
+                            {fmt(x.volume)} <span className="text-[11px] font-normal text-slate-400">{x.satuan}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="flex items-center justify-between gap-2 p-4 pt-2">
+                      <span className={`text-[11px] ${tertaut === kon.length ? 'text-emerald-600' : 'text-amber-600'}`}>
+                        {tertaut}/{kon.length} tertaut AHSP
+                      </span>
+                      <button onClick={() => setKartuId(sel.id)} className="rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-500">
+                        Buka kartu detail
+                      </button>
+                    </div>
+                  </section>
+                )
+              })()
             ) : (
               <section className="glass rounded-[24px] p-4 text-sm text-slate-600">
                 <p className="font-semibold text-slate-900">Cara cepat</p>
@@ -658,7 +692,10 @@ export default function TakeoffClient({
                   <li>
                     <b>Luas (L)</b> untuk lantai/keramik/plafon, <b>Plat (P)</b> untuk beton (m³), <b>Jumlah (J)</b> untuk kolom/titik.
                   </li>
-                  <li>Pilih ukuran → tautkan ke item AHSP → <b>Kirim ke RAB</b>.</li>
+                  <li>
+                    <b>Pustaka (B)</b>: pilih pekerjaan (pintu, plumbing, atap, keramik…) — satu ukuran langsung jadi beberapa item RAB.
+                  </li>
+                  <li>Klik ganda ukuran untuk membuka kartunya → periksa tautan AHSP → <b>Kirim ke RAB</b>.</li>
                 </ol>
               </section>
             )}
@@ -668,30 +705,48 @@ export default function TakeoffClient({
                 <p className="text-[15px] font-semibold text-slate-900">Ukuran di lembar ini</p>
                 <span className="text-xs text-slate-400">{marksSheet.length}</span>
               </div>
-              <ul className="mt-2 max-h-[240px] space-y-1 overflow-auto">
-                {marksSheet.length === 0 && <li className="text-xs text-slate-500">Belum ada ukuran.</li>}
-                {marksSheet.map((m) => {
-                  const h = ukur(m, pxPerM)
+              <div className="mt-2 max-h-[300px] space-y-2 overflow-auto">
+                {marksSheet.length === 0 && <p className="text-xs text-slate-500">Belum ada ukuran.</p>}
+                {[...KATEGORI.map((k) => k.key as string), '_'].map((kk) => {
+                  const isi = marksSheet.filter((m) => (m.kategori ?? '_') === kk)
+                  if (!isi.length) return null
+                  const k = KATEGORI_BY_KEY.get(kk as never)
                   return (
-                    <li key={m.id}>
-                      <button
-                        onClick={() => {
-                          setSelId(m.id)
-                          setAlat('pilih')
-                        }}
-                        className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition ${m.id === selId ? 'bg-slate-900 text-white' : 'hover:bg-white/80'}`}
-                      >
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: m.warna }} />
-                        <span className="min-w-0 flex-1 truncate">{m.label}</span>
-                        {!m.ahsp_item_id && <span className={`text-[10px] ${m.id === selId ? 'text-amber-300' : 'text-amber-600'}`}>tanpa AHSP</span>}
-                        <span className="shrink-0 text-xs font-semibold">
-                          {fmt(h.nilai)} {h.satuan}
-                        </span>
-                      </button>
-                    </li>
+                    <div key={kk}>
+                      <p className="mb-0.5 flex items-center gap-1.5 px-1 text-[10.5px] font-semibold uppercase tracking-wider" style={{ color: k?.warna ?? '#94a3b8' }}>
+                        {k?.label ?? 'Ukuran bebas'} <span className="font-normal text-slate-400">{isi.length}</span>
+                      </p>
+                      <ul className="space-y-0.5">
+                        {isi.map((m) => {
+                          const kon = kontribusiMark(m, pxPerM)
+                          const utama = kon[0]
+                          const kurang = kon.some((x) => !x.ahsp_item_id)
+                          return (
+                            <li key={m.id}>
+                              <button
+                                onClick={() => {
+                                  setSelId(m.id)
+                                  setAlat('pilih')
+                                }}
+                                onDoubleClick={() => setKartuId(m.id)}
+                                className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition ${m.id === selId ? 'bg-slate-900 text-white' : 'hover:bg-white/80'}`}
+                              >
+                                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: m.warna }} />
+                                <span className="min-w-0 flex-1 truncate">{m.label}</span>
+                                {kurang && <span className={`text-[10px] ${m.id === selId ? 'text-amber-300' : 'text-amber-600'}`}>AHSP?</span>}
+                                <span className="shrink-0 text-xs font-semibold">
+                                  {fmt(utama?.volume ?? 0)} {utama?.satuan}
+                                  {kon.length > 1 && <span className="ml-1 font-normal opacity-60">+{kon.length - 1}</span>}
+                                </span>
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
                   )
                 })}
-              </ul>
+              </div>
               <button
                 onClick={() => confirm(`Hapus lembar "${sheet.name}" beserta semua ukurannya?`) &&
                   start(async () => {
@@ -718,6 +773,7 @@ export default function TakeoffClient({
                   return (
                     <li key={r.ahsp_item_id} className="rounded-xl bg-white/[0.07] px-3 py-2">
                       <p className="truncate text-xs">{a?.name ?? 'Item AHSP'}</p>
+                      <p className="truncate text-[10px] text-white/40">{r.asal.join(' · ')}</p>
                       <p className={`text-sm font-semibold ${cocok ? '' : 'text-amber-300'}`}>
                         {fmt(r.volume)} {a?.unit ?? r.satuanUkur}
                         <span className="ml-1 text-[10px] font-normal text-white/50">({r.jumlahMark} ukuran)</span>
@@ -744,6 +800,37 @@ export default function TakeoffClient({
           </div>
         </div>
       )}
+
+      {pustakaBuka && <PustakaModal aktif={presetAktif} onClose={() => setPustakaBuka(false)} onPilih={pilihPreset} />}
+      {kartu && (
+        <KartuPekerjaan
+          key={kartu.id}
+          mark={kartu}
+          pxPerM={skalaMark(kartu)}
+          ahspItems={ahspItems}
+          bukaanLembar={marks.filter((m) => m.sheet_id === kartu.sheet_id).reduce((t, m) => t + bukaanMark(m), 0)}
+          onClose={() => setKartuId(null)}
+          onUbah={(patch) => {
+            const baru = { ...kartu, ...patch, params: (patch.params ?? kartu.params) || {}, tautan: (patch.tautan ?? kartu.tautan) || {} } as MarkRow
+            setMarks((ms) => ms.map((m) => (m.id === kartu.id ? baru : m)))
+            start(async () => {
+              const r = await simpanMark(projectId, baru)
+              if (!r.ok) setMsg({ ok: false, t: r.error })
+            })
+          }}
+          onHapus={() => {
+            if (!confirm(`Hapus "${kartu.label}"?`)) return
+            const id = kartu.id
+            setMarks((ms) => ms.filter((m) => m.id !== id))
+            setKartuId(null)
+            setSelId(null)
+            start(async () => {
+              const r = await hapusMark(projectId, id)
+              if (!r.ok) setMsg({ ok: false, t: r.error })
+            })
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -769,25 +856,4 @@ function posisiLabel(tipe: TipeUkur, pts: Titik[]): [number, number] {
   const b = pts[terbaik] ?? a
   const datar = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
   return [(a.x + b.x) / 2 + (datar ? 0 : 0), (a.y + b.y) / 2 + (datar ? -16 : 0)]
-}
-
-function AngkaKecil({ label, value, onCommit }: { label: string; value: number; onCommit: (v: number) => void }) {
-  // di-reset lewat `key` dari induk saat nilai/ukuran berganti
-  const [v, setV] = useState(String(value ?? ''))
-  return (
-    <label className="block">
-      <span className="text-[11px] text-slate-500">{label}</span>
-      <input
-        inputMode="decimal"
-        value={v}
-        onChange={(e) => setV(e.target.value)}
-        onBlur={() => {
-          const n = Number(v.replace(',', '.'))
-          if (Number.isFinite(n) && n !== value) onCommit(n)
-        }}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        className="mt-1 w-full rounded-xl border border-slate-900/10 bg-white px-3 py-2 text-sm"
-      />
-    </label>
-  )
 }

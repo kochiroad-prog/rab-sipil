@@ -14,6 +14,8 @@ export default async function HargaPage({ params }: { params: Promise<{ id: stri
   const data = await muatDataHarga(supabase, id)
   if (!data) notFound()
 
+  const { data: peralatan } = await supabase.from('equipment').select('id, name, tarif_sewa_harian, condition').order('name')
+
   const { data: notes } = await supabase
     .from('negotiation_notes')
     .select('*')
@@ -45,6 +47,7 @@ export default async function HargaPage({ params }: { params: Promise<{ id: stri
         pengaturan={data.set}
         risiko={data.project.risiko ?? {}}
         notes={notes ?? []}
+        peralatan={(peralatan ?? []).map((e) => ({ id: e.id, name: e.name, tarif: Number(e.tarif_sewa_harian ?? 0), kondisi: e.condition }))}
       />
     </div>
   )

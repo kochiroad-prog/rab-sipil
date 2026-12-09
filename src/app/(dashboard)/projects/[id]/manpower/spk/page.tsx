@@ -3,21 +3,18 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import type { ManpowerSpk, Project } from '@/types/database'
 import { createSpk, deleteSpk } from './actions'
+import PilihTenagaKerja, { type LabourOpsi } from '@/components/spk/PilihTenagaKerja'
+import { STATUS_SPK_LABEL } from '@/lib/tahap-spk'
 
 function formatRupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft',
-  agreed: 'Disepakati',
-  in_progress: 'Berjalan',
-  done: 'Selesai',
-  cancelled: 'Dibatalkan',
-}
+const STATUS_LABEL: Record<string, string> = STATUS_SPK_LABEL
 
 const STATUS_BADGE: Record<string, string> = {
   draft: 'bg-slate-100 text-slate-600',
+  final: 'bg-amber-50 text-amber-700',
   agreed: 'bg-emerald-50 text-emerald-700',
   in_progress: 'bg-blue-50 text-blue-700',
   done: 'bg-slate-100 text-slate-500',
@@ -38,6 +35,7 @@ export default async function SpkListPage({ params }: { params: Promise<{ id: st
     .order('created_at', { ascending: false })
     .returns<ManpowerSpk[]>()
   const spks = spksRaw ?? []
+  const { data: labours } = await supabase.from('labours').select('id, name, phone, kategori, bank_info').order('name').returns<LabourOpsi[]>()
 
   return (
     <div className="space-y-6">
@@ -55,9 +53,8 @@ export default async function SpkListPage({ params }: { params: Promise<{ id: st
         <h3 className="font-medium text-slate-900">Buat SPK Baru</h3>
         <input type="hidden" name="project_id" value={id} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <input name="worker_name" required placeholder="Nama pemborong/tukang" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
-          <input name="worker_phone" placeholder="No. HP" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
-          <input name="client_name" defaultValue={project.client_name ?? ''} placeholder="Nama klien/proyek" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
+          <PilihTenagaKerja labours={labours ?? []} />
+          <input type="hidden" name="client_name" value={project.client_name ?? ''} />
 
           <label className="flex flex-col text-xs text-slate-500 sm:col-span-1">
             Tgl SPK

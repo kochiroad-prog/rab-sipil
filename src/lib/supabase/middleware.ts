@@ -29,13 +29,11 @@ export async function updateSession(request: NextRequest) {
 
   const isAuthRoute = request.nextUrl.pathname.startsWith('/login') ||
     request.nextUrl.pathname.startsWith('/register')
-  const isProtectedRoute = request.nextUrl.pathname.startsWith('/dashboard') ||
-    request.nextUrl.pathname.startsWith('/projects') ||
-    request.nextUrl.pathname.startsWith('/ahsp') ||
-    request.nextUrl.pathname.startsWith('/materials') ||
-    request.nextUrl.pathname.startsWith('/templates') ||
-    request.nextUrl.pathname.startsWith('/labours') ||
-    request.nextUrl.pathname.startsWith('/purchasing')
+  const RUTE_DILINDUNGI = [
+    '/dashboard', '/projects', '/ahsp', '/materials', '/templates', '/labours', '/purchasing',
+    '/keuangan', '/settings', '/suppliers', '/equipment', '/laporan', '/upah-kerja', '/estimator', '/volume-recipes',
+  ]
+  const isProtectedRoute = RUTE_DILINDUNGI.some((r) => request.nextUrl.pathname.startsWith(r))
 
   if (!user && isProtectedRoute) {
     const url = request.nextUrl.clone()

@@ -72,12 +72,15 @@ export default async function PurchasingPage({
       .returns<MaterialWithSupplier[]>(),
   )
 
+  const { data: daftarSupplier } = await supabase.from('suppliers').select('id, name').order('name')
   const supplierByMaterialId: Record<string, { id: string | null; name: string }> = {}
   for (const m of materials) {
     if (m.suppliers) supplierByMaterialId[m.id] = { id: m.suppliers.id, name: m.suppliers.name }
   }
 
-  const rows = aggregateMaterials(rabItems ?? [], componentsByAhspItem, materials)
+  // Material yang dibelanjakan sendiri oleh klien (diatur di Harga & Margin) TIDAK ikut dibeli.
+  const barisKlien = (rabItems ?? []).filter((r) => r.material_klien)
+  const rows = aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien), componentsByAhspItem, materials)
   const unmatchedCount = rows.filter((r) => !r.matched).length
 
   const { data: posRaw } = await supabase
@@ -142,6 +145,20 @@ export default async function PurchasingPage({
         </div>
       </div>
 
+      {project.status !== 'active' && (
+        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Proyek belum produksi — daftar kebutuhan boleh dicek, tapi PO baru bisa dibuat setelah{' '}
+          <Link href={`/projects/${id}/produksi`} className="font-semibold underline">semua pilar produksi</Link> terpenuhi.
+        </p>
+      )}
+      {barisKlien.length > 0 && (
+        <p className="rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
+          {barisKlien.length} pekerjaan memakai <b>material dari pemilik</b> dan tidak ikut dibeli:{' '}
+          {barisKlien.slice(0, 4).map((b) => b.name).join(', ')}
+          {barisKlien.length > 4 ? ', …' : ''}. Atur di <Link href={`/projects/${id}/harga`} className="font-semibold underline">Harga &amp; Margin</Link>.
+        </p>
+      )}
+
       {rows.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
           Belum ada kebutuhan bahan yang bisa dihitung. Pastikan item RAB memakai referensi AHSP yang
@@ -157,7 +174,7 @@ export default async function PurchasingPage({
           )}
           <PurchasingTable rows={rows} stockByMaterialId={stockByMaterialId} />
 
-          <BuatPOPanel projectId={id} rows={rows} supplierByMaterialId={supplierByMaterialId} />
+          <BuatPOPanel projectId={id} rows={rows} supplierByMaterialId={supplierByMaterialId} suppliers={daftarSupplier ?? []} />
         </>
       )}
 

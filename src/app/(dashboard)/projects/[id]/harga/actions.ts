@@ -95,6 +95,7 @@ export type ExtraForm = {
   unit_cost: number
   markup_pct: number
   notes?: string | null
+  equipment_id?: string | null
 }
 
 export async function simpanExtra(projectId: string, f: ExtraForm): Promise<Hasil> {
@@ -118,6 +119,7 @@ export async function simpanExtra(projectId: string, f: ExtraForm): Promise<Hasi
     unit_cost,
     markup_pct,
     notes: f.notes?.trim() || null,
+    equipment_id: f.kategori === 'sewa_alat' ? (f.equipment_id ?? null) : null,
     updated_at: new Date().toISOString(),
   }
   const { error } = f.id

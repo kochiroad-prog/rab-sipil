@@ -7,6 +7,8 @@ import { ShieldAlert } from 'lucide-react'
 import { muatDataHarga } from '@/lib/mesin-harga-data'
 import { hitungHarga, type BarisPenawaran } from '@/lib/mesin-harga'
 import PrintButton from '@/components/PrintButton'
+import UnduhPdf from '@/components/pdf/UnduhPdf'
+import { rupiahPdf, type DokumenPdf, type BarisPdf } from '@/lib/pdf-gostruc'
 import QuotationStatusSelect from '@/components/QuotationStatusSelect'
 
 function formatRupiah(n: number) {
@@ -67,6 +69,64 @@ export default async function QuotationDetailPage({
   const defaultGreeting = `Dengan hormat,\n\nSehubungan dengan permintaan penawaran untuk pekerjaan "${project.name}", bersama ini kami sampaikan Surat Penawaran Harga sebagai berikut.`
   const defaultClosing = `Demikian penawaran ini kami sampaikan. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.`
 
+  const namaPerusahaan = companyProfile?.company_name || 'Nama Perusahaan Anda'
+  const barisPdf: BarisPdf[] = []
+  for (const [section, secItems] of grouped) {
+    barisPdf.push({ grup: section })
+    secItems.forEach((it, idx) =>
+      barisPdf.push([
+        String(idx + 1),
+        it.material_klien ? `${it.name} (material disediakan pemilik)` : it.name,
+        it.volume.toLocaleString('id-ID'),
+        it.unit ?? '',
+        rupiahPdf(it.harga_satuan),
+        rupiahPdf(it.jumlah),
+      ]),
+    )
+  }
+  const dokumen: DokumenPdf = {
+    jenis: 'Surat Penawaran Harga',
+    nomor: quotation.quote_number,
+    tanggal: formatTanggalIndo(quotation.quote_date),
+    perusahaan: { nama: namaPerusahaan, alamat: companyProfile?.address, telepon: companyProfile?.phone, email: companyProfile?.email },
+    kepada: {
+      judul: 'Kepada Yth.',
+      baris: [quotation.client_name || '(Nama Klien)', quotation.client_address, quotation.client_contact].filter(Boolean) as string[],
+    },
+    info: [
+      ['Perihal', project.name],
+      ...(quotation.valid_until ? ([['Berlaku s/d', formatTanggalIndo(quotation.valid_until)]] as [string, string][]) : []),
+      ['Jumlah item', `${items.length} pekerjaan`],
+    ],
+    paragrafAwal: [quotation.greeting || defaultGreeting],
+    tabel: [
+      {
+        kolom: [
+          { judul: 'No', lebar: 9 },
+          { judul: 'Uraian Pekerjaan' },
+          { judul: 'Volume', kanan: true, lebar: 18 },
+          { judul: 'Sat', lebar: 13 },
+          { judul: 'Harga Satuan', kanan: true, lebar: 30 },
+          { judul: 'Jumlah', kanan: true, lebar: 32 },
+        ],
+        baris: barisPdf,
+        kosong: 'Belum ada item pada proyek ini.',
+      },
+    ],
+    ringkasan: [
+      { label: 'Subtotal', nilai: rupiahPdf(subtotal) },
+      ...(quotation.discount_percent > 0 ? [{ label: `Diskon (${quotation.discount_percent}%)`, nilai: '-' + rupiahPdf(discount) }] : []),
+      { label: `PPN (${project.ppn_percent}%)`, nilai: rupiahPdf(ppn) },
+      { label: 'Total Penawaran', nilai: rupiahPdf(total), utama: true },
+    ],
+    paragrafAkhir: [
+      quotation.closing_notes || defaultClosing,
+      ...(quotation.valid_until ? [`Penawaran ini berlaku sampai dengan ${formatTanggalIndo(quotation.valid_until)}.`] : []),
+    ],
+    ttd: [{ judul: 'Hormat kami,', nama: namaPerusahaan }],
+    namaFile: `Penawaran ${quotation.quote_number || project.name}.pdf`,
+  }
+
   return (
     <div className="space-y-4">
       <div className="print:hidden flex items-center justify-between">
@@ -75,7 +135,12 @@ export default async function QuotationDetailPage({
         </Link>
         <div className="flex items-center gap-2">
           <QuotationStatusSelect quotationId={quotation.id} projectId={id} status={quotation.status} />
-          {!diBawahBatas && <PrintButton label="Cetak / Simpan PDF" />}
+          {!diBawahBatas && (
+            <>
+              <PrintButton label="Cetak" />
+              <UnduhPdf dokumen={dokumen} />
+            </>
+          )}
         </div>
       </div>
 

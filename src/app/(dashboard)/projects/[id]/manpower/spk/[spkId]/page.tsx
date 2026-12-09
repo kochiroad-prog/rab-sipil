@@ -12,8 +12,13 @@ import type {
   SpkClauseTemplate,
 } from '@/types/database'
 import PrintButton from '@/components/PrintButton'
+import UnduhPdf from '@/components/pdf/UnduhPdf'
+import { rupiahPdf, tanggalPdf, type DokumenPdf } from '@/lib/pdf-gostruc'
 import SpkTahapPanel from '@/components/spk/SpkTahapPanel'
 import BonusPanel from '@/components/spk/BonusPanel'
+import SpkDariRab, { type BarisUpah } from '@/components/spk/SpkDariRab'
+import { muatDataHarga } from '@/lib/mesin-harga-data'
+import { hitungHarga } from '@/lib/mesin-harga'
 import { penahanTermin, saranBonus, spkBolehDibayar, syaratNilaiFinal, SKEMA_PERAN, STATUS_SPK_LABEL, type PeranSpk } from '@/lib/tahap-spk'
 import { muatKesiapan, muatKontrolBiaya } from '@/lib/eksekusi-data'
 import { statusKontrol } from '@/lib/kesiapan'
@@ -163,6 +168,85 @@ export default async function SpkDetailPage({
   })
   const bonusLunas = termins.some((t) => t.is_bonus && t.status === 'paid')
 
+  // ---- Integrasi RAB → item SPK (hanya saat draft) ----
+  let barisUpah: BarisUpah[] = []
+  let anggaranUpah = 0
+  if (!locked) {
+    const dh = await muatDataHarga(supabase, id)
+    if (dh) {
+      anggaranUpah = hitungHarga(dh.baris, dh.extras, dh.set).per_kelompok.upah.hpp
+      const ada = new Set(items.map((i) => (i.description ?? '').trim().toLowerCase()))
+      barisUpah = dh.baris
+        .filter((b) => (b.rincian?.upah ?? 0) > 0 && b.volume > 0)
+        .map((b) => ({ id: b.id, name: b.name, unit: b.unit, volume: b.volume, upah: b.rincian!.upah, sudah: ada.has(b.name.trim().toLowerCase()) }))
+    }
+  }
+
+  const skemaPdf = SKEMA_PERAN[peran]
+  const tetapPdf = Math.round((Number(spk.grand_total) * Number(spk.porsi_tetap_pct ?? 80)) / 100)
+  const dokumenPdf: DokumenPdf = {
+    jenis: 'Surat Perintah Kerja',
+    nomor: spk.spk_number,
+    tanggal: tanggalPdf(spk.spk_date),
+    status: STATUS_LABEL[spk.status] ?? spk.status,
+    perusahaan: {
+      nama: companyProfile?.company_name || 'Nama Perusahaan Anda',
+      alamat: companyProfile?.address,
+      telepon: companyProfile?.phone,
+      email: companyProfile?.email,
+    },
+    kepada: {
+      judul: `Diberikan kepada (${skemaPdf.label})`,
+      baris: [spk.worker_name || '-', spk.worker_phone ? `HP ${spk.worker_phone}` : ''].filter(Boolean),
+    },
+    info: [
+      ['Proyek', project.name],
+      ['Klien', spk.client_name || '-'],
+      ['Durasi', `${tanggalPdf(spk.start_date) || '-'} s/d ${tanggalPdf(spk.end_date) || '-'}`],
+    ],
+    tabel: [
+      {
+        judul: 'Item Pekerjaan',
+        kolom: [
+          { judul: 'No', lebar: 9 },
+          { judul: 'Uraian Pekerjaan' },
+          { judul: 'Qty', kanan: true, lebar: 16 },
+          { judul: 'Sat', lebar: 13 },
+          { judul: 'Harga', kanan: true, lebar: 28 },
+          { judul: 'Total', kanan: true, lebar: 32 },
+        ],
+        baris: items.map((it, i) => [String(i + 1), it.description ?? '', String(it.qty), it.unit ?? '', rupiahPdf(Number(it.price)), rupiahPdf(Number(it.total))]),
+      },
+      ...(termins.length
+        ? [
+            {
+              judul: 'Jadwal Termin',
+              kolom: [{ judul: 'Termin' }, { judul: 'Jumlah', kanan: true, lebar: 34 }, { judul: 'Status', lebar: 22 }, { judul: 'Paraf', lebar: 26 }],
+              baris: termins.map((t) => [t.description ?? '', rupiahPdf(Number(t.amount)), t.status === 'paid' ? 'Lunas' : 'Belum', '']),
+            },
+          ]
+        : []),
+    ],
+    ringkasan: [
+      { label: `Upah tetap ${spk.porsi_tetap_pct ?? 80}%`, nilai: rupiahPdf(tetapPdf) },
+      { label: 'Bonus kinerja maks.', nilai: rupiahPdf(Number(spk.grand_total) - tetapPdf) },
+      { label: 'Nilai SPK', nilai: rupiahPdf(Number(spk.grand_total)), utama: true },
+    ],
+    paragrafAkhir: [
+      `Skema upah ${skemaPdf.label} (${skemaPdf.rumus}): upah tetap dibayar sesuai jadwal termin; bonus kinerja dibayar setelah dinilai berdasarkan ${skemaPdf.kriteria
+        .map((k) => k.label.toLowerCase())
+        .join('; ')}. Bonus yang tidak tercapai tidak dibayarkan.`,
+      ...clauses.map((c, i) => `${i + 1}. ${c.title ?? ''} — ${c.body ?? ''}`),
+      ...(spk.sanksi_text ? [`Sanksi: ${spk.sanksi_text}`] : []),
+    ],
+    ttd: APPROVER_ROLES.map(({ role, label }) => ({
+      judul: label,
+      nama: spk.approvals?.[role]?.name ?? '',
+      gambar: spk.approvals?.[role]?.signature_url ?? null,
+    })),
+    namaFile: `${spk.spk_number || 'SPK'} ${spk.worker_name ?? ''}.pdf`,
+  }
+
   return (
     <div className="space-y-6">
       <div className="print:hidden flex items-center justify-between">
@@ -186,7 +270,8 @@ export default async function SpkDetailPage({
               </button>
             </form>
           )}
-          <PrintButton label="Cetak SPK" />
+          <PrintButton label="Cetak" />
+          <UnduhPdf dokumen={dokumenPdf} label="Unduh PDF SPK" />
         </div>
       </div>
 
@@ -208,6 +293,8 @@ export default async function SpkDetailPage({
           </form>
         }
       />
+
+      {!locked && <SpkDariRab spkId={spk.id} baris={barisUpah} anggaranUpah={anggaranUpah} />}
 
       <BonusPanel
         key={`${spk.id}-${(penilaianRaw ?? []).length}`}

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { rekapPerAhsp, satuanSetara, TIPE_INFO, type MarkUkur, type Titik, type TipeUkur } from '@/lib/takeoff-ukur'
+import { satuanSetara, TIPE_INFO, type Titik, type TipeUkur } from '@/lib/takeoff-ukur'
+import { PRESET_BY_KEY, rekapTakeoff, type MarkPustaka } from '@/lib/takeoff-pustaka'
 
 type Hasil<T = undefined> = ({ ok: true } & (T extends undefined ? object : { data: T })) | { ok: false; error: string }
 
@@ -27,7 +28,13 @@ export type MarkRow = {
   tebal: number | null
   pengurang: number
   ahsp_item_id: string | null
+  kategori: string | null
+  preset: string | null
+  params: Record<string, number>
+  tautan: Record<string, string>
 }
+
+const KOLOM_MARK = 'id, sheet_id, tipe, label, warna, points, tinggi, tebal, pengurang, ahsp_item_id, kategori, preset, params, tautan'
 
 export async function tambahLembar(
   projectId: string,
@@ -76,7 +83,10 @@ export async function hapusLembar(projectId: string, sheetId: string): Promise<H
   return { ok: true }
 }
 
-export async function simpanMark(projectId: string, m: Omit<MarkRow, 'id'> & { id?: string }): Promise<Hasil<MarkRow>> {
+export async function simpanMark(
+  projectId: string,
+  m: Omit<MarkRow, 'id' | 'kategori' | 'preset' | 'params' | 'tautan'> & Partial<Pick<MarkRow, 'kategori' | 'preset' | 'params' | 'tautan'>> & { id?: string },
+): Promise<Hasil<MarkRow>> {
   const info = TIPE_INFO[m.tipe]
   if (!info) return { ok: false, error: 'Tipe ukur tidak dikenal.' }
   const pts = (m.points ?? []).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }))
@@ -92,13 +102,17 @@ export async function simpanMark(projectId: string, m: Omit<MarkRow, 'id'> & { i
     tebal: m.tebal != null && Number(m.tebal) > 0 ? Number(m.tebal) : null,
     pengurang: Math.max(0, Number(m.pengurang) || 0),
     ahsp_item_id: m.ahsp_item_id || null,
+    kategori: m.preset && PRESET_BY_KEY.has(m.preset) ? PRESET_BY_KEY.get(m.preset)!.kategori : (m.kategori ?? null),
+    preset: m.preset && PRESET_BY_KEY.has(m.preset) ? m.preset : null,
+    params: Object.fromEntries(Object.entries(m.params ?? {}).filter(([, v]) => Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)])),
+    tautan: Object.fromEntries(Object.entries(m.tautan ?? {}).filter(([, v]) => typeof v === 'string' && v.length > 0)),
     updated_at: new Date().toISOString(),
   }
   const supabase = await createClient()
   const q = m.id
     ? supabase.from('takeoff_marks').update(row).eq('id', m.id).eq('project_id', projectId)
     : supabase.from('takeoff_marks').insert(row)
-  const { data, error } = await q.select('id, sheet_id, tipe, label, warna, points, tinggi, tebal, pengurang, ahsp_item_id').single()
+  const { data, error } = await q.select(KOLOM_MARK).single()
   if (error || !data) return { ok: false, error: error?.message ?? 'Gagal menyimpan ukuran' }
   return { ok: true, data: data as MarkRow }
 }
@@ -118,11 +132,11 @@ export async function kirimKeRab(projectId: string): Promise<Hasil<{ baru: numbe
   const supabase = await createClient()
   const [{ data: sheets }, { data: marks }] = await Promise.all([
     supabase.from('takeoff_sheets').select('id, px_per_m').eq('project_id', projectId),
-    supabase.from('takeoff_marks').select('id, sheet_id, tipe, label, points, tinggi, tebal, pengurang, ahsp_item_id').eq('project_id', projectId),
+    supabase.from('takeoff_marks').select(KOLOM_MARK).eq('project_id', projectId),
   ])
   const skala = new Map((sheets ?? []).map((s) => [s.id, s.px_per_m ? Number(s.px_per_m) : null]))
-  const list = (marks ?? []) as (MarkUkur & { sheet_id: string })[]
-  const rekap = rekapPerAhsp(list, (m) => skala.get((m as MarkUkur & { sheet_id: string }).sheet_id) ?? null)
+  const list = (marks ?? []) as unknown as (MarkPustaka & { sheet_id: string })[]
+  const rekap = rekapTakeoff(list, (m) => skala.get(m.sheet_id) ?? null)
   if (rekap.length === 0) return { ok: false, error: 'Belum ada ukuran yang ditautkan ke item AHSP.' }
 
   const { data: ahsp } = await supabase
@@ -160,7 +174,7 @@ export async function kirimKeRab(projectId: string): Promise<Hasil<{ baru: numbe
         unit_price: a.unit_price,
         tkdn_percent: a.tkdn_percent ?? 0,
         sort_order: urut++,
-        notes: `Dari take-off visual (${r.jumlahMark} ukuran)`,
+        notes: `Dari take-off visual: ${r.asal.slice(0, 4).join(', ')} (${r.jumlahMark} ukuran)`,
         dari_takeoff: true,
       })
       if (!error) baru++

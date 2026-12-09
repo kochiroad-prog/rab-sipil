@@ -12,13 +12,14 @@ import {
   Drill,
   ReceiptText,
   Wallet,
-  HandCoins,
+  ShoppingCart,
+  Smartphone,
   ChartColumnIncreasing,
   Building,
   MessageCircleMore,
 } from 'lucide-react'
 
-export type NavItem = { href: string; label: string; icon: ElementType }
+export type NavItem = { href: string; label: string; icon: ElementType; exact?: boolean }
 
 export const NAV: { group: string; items: NavItem[] }[] = [
   {
@@ -41,12 +42,18 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
+    group: 'Purchasing',
+    items: [
+      { href: '/purchasing', label: 'Belanja Proyek', icon: ShoppingCart, exact: true },
+      { href: '/purchasing/po', label: 'PO & Invoice', icon: ReceiptText },
+      { href: '/purchasing/pembayaran', label: 'Pembayaran', icon: Wallet },
+      { href: '/keuangan', label: 'Keuangan (HP)', icon: Smartphone },
+    ],
+  },
+  {
     group: 'Operasional',
     items: [
       { href: '/equipment', label: 'Peralatan', icon: Drill },
-      { href: '/purchasing/po', label: 'PO & Invoice', icon: ReceiptText },
-      { href: '/purchasing/pembayaran', label: 'Pembayaran', icon: Wallet },
-      { href: '/upah-kerja', label: 'Upah Kerja', icon: HandCoins },
       { href: '/laporan', label: 'Laporan', icon: ChartColumnIncreasing },
     ],
   },
@@ -54,7 +61,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     group: 'Pengaturan',
     items: [
       { href: '/settings/company', label: 'Profil Perusahaan', icon: Building },
-      { href: '/settings/whatsapp', label: 'Notifikasi WA', icon: MessageCircleMore },
+      { href: '/settings/whatsapp', label: 'WhatsApp', icon: MessageCircleMore },
     ],
   },
 ]
@@ -67,6 +74,6 @@ export const TOP_TABS: NavItem[] = [
   { href: '/laporan', label: 'Laporan', icon: ChartColumnIncreasing },
 ]
 
-export function isActivePath(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`)
+export function isActivePath(pathname: string, href: string, exact = false) {
+  return pathname === href || (!exact && pathname.startsWith(`${href}/`))
 }

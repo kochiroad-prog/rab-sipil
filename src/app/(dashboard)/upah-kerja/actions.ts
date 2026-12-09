@@ -51,4 +51,6 @@ export async function payTermin(formData: FormData) {
   }
 
   revalidatePath('/upah-kerja')
+  revalidatePath('/purchasing/pembayaran')
+  revalidatePath('/keuangan')
 }

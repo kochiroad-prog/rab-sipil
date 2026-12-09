@@ -204,9 +204,46 @@ export async function cairkanBonus(spkId: string): Promise<Hasil> {
     if (error) return { ok: false, error: error.message }
   }
   await notifyWa(
-    'spk_disetujui',
+    'bonus_siap',
     `Bonus kinerja siap dibayar\nSPK: ${spk.spk_number}\nPenerima: ${spk.worker_name ?? '-'}\nBonus: ${rp(b.dicapai)} dari ${rp(b.pool)}\nKembali ke margin: ${rp(b.hangus)}`,
   )
   segarkan(spk.project_id, spkId)
   return { ok: true, info: `Termin bonus ${rp(b.dicapai)} dibuat. ${rp(b.hangus)} kembali menjadi margin proyek.` }
+}
+
+/**
+ * Ambil item pekerjaan SPK dari RAB: qty = volume RAB, harga = komponen UPAH di HPP
+ * (dari rincian AHSP). Dengan begitu nilai SPK langsung bisa dibandingkan dengan anggaran upah.
+ */
+export async function ambilItemDariRab(spkId: string, rabIds: string[], skalaPct = 100): Promise<Hasil> {
+  const { supabase, spk } = await ambil(spkId)
+  if (!spk) return { ok: false, error: 'SPK tidak ditemukan.' }
+  if (!bolehUbahNilai(spk.status)) return { ok: false, error: 'Item hanya bisa ditambah selagi SPK draft.' }
+  if (rabIds.length === 0) return { ok: false, error: 'Pilih minimal satu pekerjaan.' }
+  const skala = Math.min(200, Math.max(10, Number(skalaPct) || 100)) / 100
+  const { muatDataHarga } = await import('@/lib/mesin-harga-data')
+  const data = await muatDataHarga(supabase, spk.project_id)
+  if (!data) return { ok: false, error: 'Data proyek tidak ditemukan.' }
+  const dipilih = data.baris.filter((b) => rabIds.includes(b.id) && (b.rincian?.upah ?? 0) > 0)
+  if (dipilih.length === 0) return { ok: false, error: 'Pekerjaan terpilih tidak punya komponen upah di AHSP.' }
+  const { count } = await supabase.from('manpower_spk_items').select('*', { count: 'exact', head: true }).eq('spk_id', spkId)
+  const rows = dipilih.map((b, i) => {
+    const price = Math.round(b.rincian!.upah * skala)
+    return {
+      spk_id: spkId,
+      description: b.name,
+      qty: b.volume,
+      unit: b.unit,
+      price,
+      total: Math.round(price * b.volume),
+      sort: (count ?? 0) + i,
+    }
+  })
+  const { error } = await supabase.from('manpower_spk_items').insert(rows)
+  if (error) return { ok: false, error: error.message }
+  const { data: items } = await supabase.from('manpower_spk_items').select('total').eq('spk_id', spkId)
+  const grand = (items ?? []).reduce((a, it) => a + Number(it.total || 0), 0)
+  await supabase.from('manpower_spk').update({ grand_total: grand, updated_at: new Date().toISOString() }).eq('id', spkId)
+  segarkan(spk.project_id, spkId)
+  return { ok: true, info: `${rows.length} pekerjaan ditambahkan dari RAB.` }
 }

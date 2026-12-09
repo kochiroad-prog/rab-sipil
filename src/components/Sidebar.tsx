@@ -48,8 +48,8 @@ export default function Sidebar({
               </div>
             )}
             <div className="flex flex-col gap-1">
-              {g.items.map(({ href, label, icon: Icon }) => {
-                const active = isActivePath(pathname, href)
+              {g.items.map(({ href, label, icon: Icon, exact }) => {
+                const active = isActivePath(pathname, href, exact)
                 return (
                   <Link
                     key={href}
