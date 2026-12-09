@@ -7,6 +7,15 @@
  * langsung tahu titik apa yang ada di gambar. Ukuran tetap di layar (dibagi skala).
  */
 import { useState, type ReactNode } from 'react'
+import { PRESET_BY_KEY, paramEfektif, type MarkPustaka } from '@/lib/takeoff-pustaka'
+import { ukuranBukaan } from '@/lib/takeoff-bukaan'
+
+/** Lebar nyata (m) pintu/jendela/bouvenlight dari parameternya. */
+export function lebarBukaan(m: { preset?: string | null }) {
+  const pr = m.preset ? PRESET_BY_KEY.get(m.preset) : undefined
+  if (!pr) return null
+  return ukuranBukaan(m.preset!, paramEfektif(m as MarkPustaka, pr))?.lebar ?? null
+}
 
 type Props = { preset: string | null | undefined; x: number; y: number; s: number; warna: string; aktif?: boolean; sudut?: number; lebarPx?: number }
 
@@ -132,6 +141,39 @@ export function SimbolTitik({ preset, x, y, s, warna, aktif, sudut = 0, lebarPx 
         </>
       )
       break
+    case 'kolom_pagar':
+      ikon = (
+        <>
+          <rect x={-7} y={-7} width={14} height={14} {...st} />
+          <path d="M -7 -7 L 7 7 M -7 7 L 7 -7" {...st} />
+        </>
+      )
+      break
+    case 'pintu_pagar':
+      ikon = (
+        <>
+          <path d="M -10 6 L -10 -6 M 10 6 L 10 -6" {...st} />
+          <path d="M -10 -2 L -1 -8 M 10 -2 L 1 -8" {...st} />
+          <path d="M -10 6 L 10 6" {...st} strokeDasharray="2 2" />
+        </>
+      )
+      break
+    case 'pohon':
+      ikon = (
+        <>
+          <path d="M 0 -9 A 4 4 0 0 1 7 -4 A 4 4 0 0 1 7 4 A 4 4 0 0 1 0 9 A 4 4 0 0 1 -7 4 A 4 4 0 0 1 -7 -4 A 4 4 0 0 1 0 -9 Z" {...st} />
+          <circle r={2} {...isi} />
+        </>
+      )
+      break
+    case 'lampu_taman':
+      ikon = (
+        <>
+          <circle r={4} {...isi} />
+          <path d="M 0 -10 L 0 -7 M 0 7 L 0 10 M -10 0 L -7 0 M 7 0 L 10 0 M -7 -7 L -5 -5 M 5 5 L 7 7 M -7 7 L -5 5 M 5 -5 L 7 -7" {...st} />
+        </>
+      )
+      break
     case 'footplat':
       ikon = (
         <>
@@ -182,6 +224,17 @@ export function gayaGaris(preset: string | null | undefined): { dash?: string; l
       return { dash: '12 3', lebar: 4 }
     case 'pagar_sementara':
       return { dash: '6 3 1 3', lebar: 3 }
+    case 'pagar_tembok':
+    case 'planter':
+      return { lebar: 6, ganda: true }
+    case 'pagar_besi':
+      return { dash: '8 3 2 3', lebar: 4 }
+    case 'pagar_brc':
+      return { dash: '4 3', lebar: 4 }
+    case 'kanstin':
+      return { lebar: 3 }
+    case 'saluran':
+      return { dash: '14 4', lebar: 5, ganda: true }
     case 'sloof':
     case 'balok':
     case 'pondasi_batu_kali':

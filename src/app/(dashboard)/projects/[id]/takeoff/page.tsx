@@ -6,6 +6,7 @@ import { fetchAllRows } from '@/lib/supabase-paginate'
 import type { AhspOption } from '@/components/AhspCombobox'
 import TakeoffClient from '@/components/takeoff/TakeoffClient'
 import type { MarkRow, SheetRow } from './actions'
+import { KOLOM_LEMBAR } from '@/lib/takeoff-lantai'
 
 export const metadata = { title: 'Take-off Visual' }
 
@@ -16,13 +17,19 @@ export default async function TakeoffPage({ params }: { params: Promise<{ id: st
   if (!project) notFound()
 
   const [{ data: sheets }, { data: marks }] = await Promise.all([
-    supabase.from('takeoff_sheets').select('id, name, image_url, width, height, px_per_m, sort_order').eq('project_id', id).order('sort_order'),
+    supabase.from('takeoff_sheets').select(KOLOM_LEMBAR).eq('project_id', id).order('sort_order'),
     supabase
       .from('takeoff_marks')
       .select('id, sheet_id, tipe, label, warna, points, tinggi, tebal, pengurang, ahsp_item_id, kategori, preset, params, tautan')
       .eq('project_id', id)
       .order('created_at'),
   ])
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const { data: profil } = await supabase.from('company_profile').select('company_name, address, phone, email').eq('owner_id', user?.id ?? '').maybeSingle()
+  const perusahaan = { nama: profil?.company_name || 'GoStruc', alamat: profil?.address, telepon: profil?.phone, email: profil?.email }
 
   type AhspRaw = { id: string; code: string | null; name: string; unit: string; unit_price: number; tkdn_percent: number; ahsp_categories: { name: string } | null }
   const ahspRaw = await fetchAllRows<AhspRaw>((from, to) =>
@@ -60,6 +67,8 @@ export default async function TakeoffPage({ params }: { params: Promise<{ id: st
         sheetsAwal={(sheets ?? []) as SheetRow[]}
         marksAwal={(marks ?? []) as MarkRow[]}
         ahspItems={ahspItems}
+        proyek={project.name}
+        perusahaan={perusahaan}
       />
     </div>
   )

@@ -24,6 +24,8 @@ import {
   WandSparkles,
   X,
   Zap,
+  Fence,
+  TreePine,
 } from 'lucide-react'
 import AhspCombobox, { type AhspOption } from '@/components/AhspCombobox'
 import {
@@ -55,6 +57,8 @@ export const IKON_KATEGORI: Record<string, React.ElementType> = {
   zap: Zap,
   fan: Fan,
   brush: Paintbrush,
+  fence: Fence,
+  tree: TreePine,
 }
 
 export const IKON_TIPE: Record<TipeUkur, React.ElementType> = {

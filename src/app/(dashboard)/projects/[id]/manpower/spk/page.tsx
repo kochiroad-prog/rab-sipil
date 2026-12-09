@@ -35,7 +35,7 @@ export default async function SpkListPage({ params }: { params: Promise<{ id: st
     .order('created_at', { ascending: false })
     .returns<ManpowerSpk[]>()
   const spks = spksRaw ?? []
-  const { data: labours } = await supabase.from('labours').select('id, name, phone, kategori, bank_info').order('name').returns<LabourOpsi[]>()
+  const { data: labours } = await supabase.from('labours').select('id, name, phone, kategori, bank_info').neq('status_kerja', 'blacklist').order('name').returns<LabourOpsi[]>()
 
   return (
     <div className="space-y-6">

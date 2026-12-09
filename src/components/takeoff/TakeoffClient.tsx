@@ -10,6 +10,7 @@ import {
   Hand,
   Hash,
   Layers,
+  Download,
   LibraryBig,
   Loader2,
   Maximize,
@@ -49,7 +50,11 @@ import {
 } from '@/lib/takeoff-pustaka'
 import { IkonKategori, KartuPekerjaan, PustakaModal } from './PustakaTakeoff'
 import { LegendaSimbol, SimbolTitik, gayaGaris } from './SimbolDenah'
-import { tempelKeDinding, ukuranBukaan } from '@/lib/takeoff-bukaan'
+import { posisiBukaan2d } from '@/lib/takeoff-bukaan'
+import { lebarBukaan } from './SimbolDenah'
+import { labelLembar, namaLantai, susunGedung } from '@/lib/takeoff-lantai'
+import type { Api3D, Karpet3D, Lembar3D, ModeAtap } from './Takeoff3D'
+import type { Perusahaan } from '@/lib/pdf-gostruc'
 import {
   hapusLembar,
   hapusMark,
@@ -66,7 +71,7 @@ const Takeoff3D = dynamic(() => import('./Takeoff3D'), {
   loading: () => <div className="flex h-full items-center justify-center text-sm text-slate-400">Menyiapkan 3D…</div>,
 })
 
-type Alat = 'pilih' | 'kalibrasi' | TipeUkur
+type Alat = 'pilih' | 'kalibrasi' | 'acuan' | TipeUkur
 type Tampilan = '2d' | 'split' | '3d'
 
 const ALAT: { key: Alat; label: string; icon: React.ElementType; kunci: string }[] = [
@@ -86,11 +91,15 @@ export default function TakeoffClient({
   sheetsAwal,
   marksAwal,
   ahspItems,
+  proyek = 'Proyek',
+  perusahaan = { nama: 'GoStruc' },
 }: {
   projectId: string
   sheetsAwal: SheetRow[]
   marksAwal: MarkRow[]
   ahspItems: AhspOption[]
+  proyek?: string
+  perusahaan?: Perusahaan
 }) {
   const router = useRouter()
   const [sheets, setSheets] = useState(sheetsAwal)
@@ -107,8 +116,16 @@ export default function TakeoffClient({
   const [presetAktif, setPresetAktif] = useState<string | null>(null)
   const [pustakaBuka, setPustakaBuka] = useState(false)
   const [kartuId, setKartuId] = useState<string | null>(null)
-  // atap & plafon menutupi isi bangunan — mulai tersembunyi, bisa dinyalakan
-  const [lapisan3d, setLapisan3d] = useState({ atap: false, plafon: false })
+  // 3D: satu lembar, atau seluruh gedung (semua lantai + atap ditumpuk)
+  const [mode3d, setMode3d] = useState<'lembar' | 'gedung'>('lembar')
+  const [atap3d, setAtap3d] = useState<ModeAtap>('tembus')
+  const [plafon3d, setPlafon3d] = useState(false)
+  const [sampaiLantai, setSampaiLantai] = useState<number | null>(null)
+  const [aturLembar, setAturLembar] = useState(false)
+  const api3dRef = useRef<Api3D | null>(null)
+  const [ekspor, setEkspor] = useState(false)
+  const [opsiEkspor, setOpsiEkspor] = useState({ format: 'pdf' as 'pdf' | 'jpg', lingkup: 'lembar' as 'lembar' | 'semua', kertas: 'a4' as 'a4' | 'a3', sertakan3d: true, jpg: 'watermark' as 'watermark' | 'kop' })
+  const [mengekspor, setMengekspor] = useState(false)
   const [pending, start] = useTransition()
   const wrapRef = useRef<HTMLDivElement>(null)
   const panRef = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null)
@@ -119,25 +136,60 @@ export default function TakeoffClient({
   const marksSheet = useMemo(() => marks.filter((m) => m.sheet_id === sheetId), [marks, sheetId])
   const sel = marks.find((m) => m.id === selId) ?? null
   // Pintu/jendela menempel & berputar mengikuti dinding terdekat (sama dengan 3D).
-  const bukaan2d = useMemo(() => {
-    const out = new Map<string, { x: number; y: number; sudut: number; lebarPx: number }>()
-    if (!pxPerM) return out
-    const garis = marksSheet
-      .filter((m) => m.tipe === 'dinding')
-      .map((m) => ({ id: m.id, points: m.points, tinggi: Number(m.tinggi) || 3 }))
-    for (const m of marksSheet) {
-      if (m.tipe !== 'jumlah' || !m.preset || !['pintu', 'jendela', 'boven'].includes(m.preset)) continue
-      const pr = PRESET_BY_KEY.get(m.preset)
-      if (!pr) continue
-      const uk = ukuranBukaan(m.preset, paramEfektif(m, pr))
-      if (!uk) continue
-      m.points.forEach((p, i) => {
-        const t = tempelKeDinding(p, garis, 0.6 * pxPerM)
-        out.set(`${m.id}:${i}`, { x: t?.proyeksi.x ?? p.x, y: t?.proyeksi.y ?? p.y, sudut: t?.sudut ?? 0, lebarPx: uk.lebar * pxPerM })
-      })
+  const bukaan2d = useMemo(() => posisiBukaan2d(marksSheet, pxPerM, lebarBukaan), [marksSheet, pxPerM])
+  const gedung = useMemo(() => susunGedung(sheets, marks), [sheets, marks])
+  const daftarLantai = useMemo(() => [...new Set(sheets.filter((x) => x.peran === 'denah').map((x) => x.lantai))].sort((a, b) => a - b), [sheets])
+  const lembar3d: Lembar3D[] = useMemo(() => {
+    const jadi = (sh: (typeof sheets)[number], elevasi: number, tinggiLantai: number): Lembar3D => ({
+      id: sh.id,
+      ppm: Number(sh.px_per_m),
+      acuan: sh.acuan,
+      elevasi,
+      tinggiLantai,
+      peran: sh.peran,
+      lantai: sh.lantai,
+      marks: marks.filter((m) => m.sheet_id === sh.id),
+    })
+    if (mode3d === 'lembar') {
+      if (!sheet?.px_per_m) return []
+      const pos = gedung.get(sheet.id)
+      return [jadi(sheet, 0, sheet.peran === 'atap' ? 0 : (pos?.tinggiLantai ?? 3.5))]
     }
-    return out
-  }, [marksSheet, pxPerM])
+    const maks = sampaiLantai ?? Infinity
+    return sheets
+      .filter((sh) => gedung.get(sh.id)?.ikut3d)
+      .filter((sh) => (sh.peran === 'atap' ? maks === Infinity : sh.lantai <= maks))
+      .map((sh) => jadi(sh, gedung.get(sh.id)!.elevasi, gedung.get(sh.id)!.tinggiLantai))
+  }, [mode3d, sheet, sheets, marks, gedung, sampaiLantai])
+  const karpet3d: Karpet3D | null = useMemo(() => {
+    if (!sheet?.px_per_m) return null
+    if (mode3d === 'gedung' && !gedung.get(sheet.id)?.ikut3d) return null
+    return {
+      url: sheet.image_url,
+      width: sheet.width,
+      height: sheet.height,
+      ppm: Number(sheet.px_per_m),
+      acuan: sheet.acuan,
+      elevasi: mode3d === 'gedung' ? (gedung.get(sheet.id)?.elevasi ?? 0) : 0,
+    }
+  }, [sheet, mode3d, gedung])
+  const pilih3d = useCallback(
+    (id: string | null) => {
+      const m = id ? marks.find((x) => x.id === id) : null
+      if (m && m.sheet_id !== sheetId) setSheetId(m.sheet_id)
+      setSelId(id)
+    },
+    [marks, sheetId],
+  )
+  const simpanLembar = (f: Parameters<typeof ubahLembar>[2]) => {
+    if (!sheet) return
+    const id = sheet.id
+    setSheets((ss) => ss.map((x) => (x.id === id ? { ...x, ...f } as typeof x : x)))
+    start(async () => {
+      const r = await ubahLembar(projectId, id, f)
+      if (!r.ok) setMsg({ ok: false, t: r.error })
+    })
+  }
   const legenda = useMemo(() => {
     const ada = new Map<string, { preset: string; label: string; warna: string }>()
     for (const m of marksSheet)
@@ -360,6 +412,12 @@ export default function TakeoffClient({
       return
     }
     const q = olah(keGambar(e))
+    if (alat === 'acuan') {
+      simpanLembar({ acuan: q })
+      setAlat('pilih')
+      setMsg({ ok: true, t: 'Titik acuan tersimpan. Pasang titik acuan di titik yang SAMA (mis. as kolom pojok kiri atas) di setiap lembar supaya lembar-lembar sejajar di 3D gedung.' })
+      return
+    }
     if (alat === 'kalibrasi') {
       const nd = [...draft, q]
       if (nd.length >= 2) selesai(nd.slice(0, 2))
@@ -437,10 +495,11 @@ export default function TakeoffClient({
 
   // ---------- render ----------
   const s = view.s
+  const alatUkur: TipeUkur | null = alat !== 'pilih' && alat !== 'kalibrasi' && alat !== 'acuan' ? alat : null
   const garisDraft = draft.length && kursor ? [...draft, kursor] : draft
   const hasilDraft =
-    alat !== 'pilih' && alat !== 'kalibrasi' && garisDraft.length > 1
-      ? ukur({ tipe: alat, points: garisDraft, tinggi: alat === 'dinding' ? 3 : null, tebal: alat === 'plat' ? 0.12 : null, pengurang: 0 }, pxPerM)
+    alatUkur && garisDraft.length > 1
+      ? ukur({ tipe: alatUkur, points: garisDraft, tinggi: alat === 'dinding' ? 3 : null, tebal: alat === 'plat' ? 0.12 : null, pengurang: 0 }, pxPerM)
       : null
 
   return (
@@ -460,12 +519,29 @@ export default function TakeoffClient({
                 sh.id === sheetId ? 'bg-slate-900 text-white' : 'bg-white/70 text-slate-600 hover:bg-white'
               }`}
             >
-              <span className="max-w-[180px] truncate">{sh.name}</span>
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${sh.id === sheetId ? 'bg-white/20' : 'bg-slate-900/[0.06]'}`}>{labelLembar(sh)}</span>
+              <span className="max-w-[160px] truncate">{sh.name}</span>
               <span className={`h-2 w-2 rounded-full ${sh.px_per_m ? 'bg-emerald-400' : 'bg-amber-400'}`} title={sh.px_per_m ? 'Terkalibrasi' : 'Belum dikalibrasi'} />
             </button>
           ))}
           {sheets.length === 0 && <span className="px-3 py-2 text-sm text-slate-500">Belum ada gambar</span>}
         </div>
+        {sheet && (
+          <button
+            onClick={() => setAturLembar(!aturLembar)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold ${aturLembar ? 'bg-slate-900 text-white' : 'bg-white/80 text-slate-700 hover:bg-white'}`}
+          >
+            <Layers size={15} /> Lantai & lembar
+          </button>
+        )}
+        {sheet && (
+          <button
+            onClick={() => setEkspor(!ekspor)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold ${ekspor ? 'bg-slate-900 text-white' : 'bg-white/80 text-slate-700 hover:bg-white'}`}
+          >
+            <Download size={15} /> Ekspor
+          </button>
+        )}
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow-glow)] hover:bg-brand-600">
           {uploading ? <Loader2 size={15} className="animate-spin" /> : <FileUp size={15} />}
           {uploading ?? 'Unggah denah (PDF/JPG/PNG)'}
@@ -487,6 +563,177 @@ export default function TakeoffClient({
           ))}
         </div>
       </div>
+
+      {sheet && aturLembar && (
+        <div className="glass grid grid-cols-1 gap-3 rounded-[24px] p-4 md:grid-cols-[1.2fr_1fr_0.7fr_1fr_1.3fr]">
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600">Nama lembar</span>
+            <input
+              key={sheet.id + 'n'}
+              defaultValue={sheet.name}
+              onBlur={(e) => e.target.value.trim() && e.target.value !== sheet.name && simpanLembar({ name: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-slate-900/10 bg-white px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600">Jenis lembar</span>
+            <select
+              value={sheet.peran}
+              onChange={(e) => simpanLembar({ peran: e.target.value as 'denah' | 'atap' | 'lain' })}
+              className="mt-1 w-full rounded-xl border border-slate-900/10 bg-white px-3 py-2 text-sm"
+            >
+              <option value="denah">Denah lantai (ikut 3D)</option>
+              <option value="atap">Denah atap (di puncak gedung)</option>
+              <option value="lain">Tampak / potongan / detail (tidak ikut 3D)</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600">Lantai ke-</span>
+            <input
+              type="number"
+              min={-3}
+              max={60}
+              value={sheet.lantai}
+              disabled={sheet.peran !== 'denah'}
+              onChange={(e) => e.target.value !== '' && simpanLembar({ lantai: Math.round(Number(e.target.value)) })}
+              className="mt-1 w-full rounded-xl border border-slate-900/10 bg-white px-3 py-2 text-sm disabled:opacity-40"
+            />
+            <span className="mt-0.5 block text-[10px] text-slate-400">0 = basemen</span>
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600">Elevasi lantai (m)</span>
+            <input
+              key={sheet.id + 'e' + (sheet.elevasi ?? '')}
+              type="number"
+              step="0.05"
+              defaultValue={sheet.elevasi ?? ''}
+              placeholder={`otomatis: ${(gedung.get(sheet.id)?.elevasi ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })}`}
+              disabled={sheet.peran === 'lain'}
+              onBlur={(e) => {
+                const v = e.target.value === '' ? null : Number(e.target.value)
+                if (v !== (sheet.elevasi ?? null)) simpanLembar({ elevasi: v })
+              }}
+              className="mt-1 w-full rounded-xl border border-slate-900/10 bg-white px-3 py-2 text-sm disabled:opacity-40"
+            />
+            <span className="mt-0.5 block text-[10px] text-slate-400">kosongkan = dihitung dari tinggi dinding lantai bawahnya</span>
+          </label>
+          <div>
+            <span className="text-xs font-medium text-slate-600">Titik acuan (penyejajar lembar)</span>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => {
+                  setAlat('acuan')
+                  setDraft([])
+                  setMsg({ ok: true, t: 'Klik titik acuan di denah — titik yang sama di setiap lembar, mis. as kolom pojok kiri atas.' })
+                }}
+                className={`rounded-xl px-3 py-2 text-sm font-semibold ${alat === 'acuan' ? 'bg-brand-500 text-white' : 'bg-slate-900 text-white'}`}
+              >
+                {sheet.acuan ? 'Pindahkan acuan' : 'Pasang acuan'}
+              </button>
+              {sheet.acuan && (
+                <button onClick={() => simpanLembar({ acuan: null })} className="text-xs text-slate-500 underline">
+                  hapus
+                </button>
+              )}
+              <span className={`text-[11px] ${sheet.acuan ? 'text-emerald-700' : 'text-amber-700'}`}>
+                {sheet.acuan ? 'terpasang' : sheets.length > 1 ? 'belum — lembar bisa bergeser di 3D gedung' : 'belum perlu (1 lembar)'}
+              </span>
+            </div>
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-500 md:col-span-5">
+            <b>Bangunan bertingkat:</b> unggah satu denah per lantai, isi “Lantai ke-”, lalu pasang titik acuan di titik yang sama
+            (as kolom yang menerus) pada tiap lembar. Denah atap diberi jenis “Denah atap”. Rencana listrik/plumbing per lantai boleh
+            jadi lembar terpisah dengan nomor lantai yang sama. Di 3D pilih <b>Gedung</b> untuk melihat semua lantai bertumpuk; volume
+            tetap dihitung per lembar dan dikirim ke RAB seperti biasa.
+          </p>
+        </div>
+      )}
+
+      {sheet && ekspor && (
+        <div className="glass flex flex-wrap items-end gap-4 rounded-[24px] p-4">
+          <div>
+            <span className="text-xs font-medium text-slate-600">Format</span>
+            <div className="mt-1 flex rounded-full bg-slate-900/[0.05] p-1 text-sm font-semibold">
+              {(['pdf', 'jpg'] as const).map((k) => (
+                <button key={k} onClick={() => setOpsiEkspor({ ...opsiEkspor, format: k })} className={`rounded-full px-4 py-1.5 ${opsiEkspor.format === k ? 'bg-white text-slate-900 shadow' : 'text-slate-500'}`}>
+                  {k.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+          {opsiEkspor.format === 'pdf' ? (
+            <>
+              <label className="block">
+                <span className="text-xs font-medium text-slate-600">Isi</span>
+                <select value={opsiEkspor.lingkup} onChange={(e) => setOpsiEkspor({ ...opsiEkspor, lingkup: e.target.value as 'lembar' | 'semua' })} className="mt-1 block rounded-xl border border-slate-900/10 bg-white px-3 py-2 text-sm">
+                  <option value="lembar">Lembar ini saja</option>
+                  <option value="semua">Semua lembar ({sheets.length})</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-slate-600">Kertas</span>
+                <select value={opsiEkspor.kertas} onChange={(e) => setOpsiEkspor({ ...opsiEkspor, kertas: e.target.value as 'a4' | 'a3' })} className="mt-1 block rounded-xl border border-slate-900/10 bg-white px-3 py-2 text-sm">
+                  <option value="a4">A4 landscape</option>
+                  <option value="a3">A3 landscape</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
+                <input type="checkbox" checked={opsiEkspor.sertakan3d} onChange={(e) => setOpsiEkspor({ ...opsiEkspor, sertakan3d: e.target.checked })} />
+                Sertakan tampilan 3D {tampilan === '2d' && <span className="text-xs text-amber-700">(buka tampilan 3D dulu)</span>}
+              </label>
+              <span className="pb-2 text-xs text-slate-500">Berkop perusahaan, denah + simbol, dan rekap volume per ukuran.</span>
+            </>
+          ) : (
+            <div>
+              <span className="text-xs font-medium text-slate-600">Tanda</span>
+              <div className="mt-1 flex rounded-full bg-slate-900/[0.05] p-1 text-sm font-semibold">
+                {(
+                  [
+                    ['watermark', 'Watermark GoStruc'],
+                    ['kop', 'Tanpa watermark — pakai kop'],
+                  ] as const
+                ).map(([k, l]) => (
+                  <button key={k} onClick={() => setOpsiEkspor({ ...opsiEkspor, jpg: k })} className={`rounded-full px-4 py-1.5 ${opsiEkspor.jpg === k ? 'bg-white text-slate-900 shadow' : 'text-slate-500'}`}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <button
+            disabled={mengekspor}
+            onClick={async () => {
+              setMengekspor(true)
+              try {
+                const { eksporJpg, eksporPdf } = await import('./ekspor')
+                if (opsiEkspor.format === 'jpg') {
+                  await eksporJpg({ lembar: sheet, marks: marksSheet, proyek, perusahaan, mode: opsiEkspor.jpg })
+                } else {
+                  const lembar = opsiEkspor.lingkup === 'semua' ? sheets : [sheet]
+                  await eksporPdf({
+                    lembar,
+                    marks: marks.filter((m) => lembar.some((l) => l.id === m.sheet_id)),
+                    proyek,
+                    perusahaan,
+                    snapshot3d: opsiEkspor.sertakan3d && tampilan !== '2d' ? (api3dRef.current?.snapshot() ?? null) : null,
+                    judul3d: mode3d === 'gedung' ? 'Model 3D — gedung' : `Model 3D — ${sheet.name}`,
+                    ahspNama: (id) => (id ? (ahspById.get(id)?.name ?? '-') : 'belum ditautkan'),
+                    format: opsiEkspor.kertas,
+                  })
+                }
+                setMsg({ ok: true, t: 'Berkas ekspor sudah diunduh.' })
+              } catch (e) {
+                setMsg({ ok: false, t: e instanceof Error ? e.message : 'Ekspor gagal' })
+              } finally {
+                setMengekspor(false)
+              }
+            }}
+            className="ml-auto inline-flex items-center gap-2 rounded-full bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-glow)] disabled:opacity-60"
+          >
+            {mengekspor ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Unduh {opsiEkspor.format.toUpperCase()}
+          </button>
+        </div>
+      )}
 
       {msg && (
         <div className={`flex items-start justify-between gap-3 rounded-2xl px-4 py-3 text-sm ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
@@ -599,7 +846,9 @@ export default function TakeoffClient({
                       ? 'Seret untuk menggeser · roda mouse / cubit untuk zoom · klik ukuran untuk menyunting'
                       : alat === 'kalibrasi'
                         ? 'Klik dua ujung dimensi yang diketahui panjangnya'
-                        : `${TIPE_INFO[alat].bantuan} · Backspace hapus titik · Esc batal`}
+                        : alat === 'acuan'
+                          ? 'Klik titik acuan: titik yang sama di semua lembar (mis. as kolom pojok kiri atas)'
+                          : `${TIPE_INFO[alat].bantuan} · Backspace hapus titik · Esc batal`}
                   </span>
                   {hasilDraft && (
                     <span className="rounded-full bg-brand-500 px-3.5 py-1.5 text-xs font-semibold text-white">
@@ -700,14 +949,14 @@ export default function TakeoffClient({
                       {/* gambar yang sedang dibuat */}
                       {garisDraft.length > 0 && (
                         <g className="pointer-events-none">
-                          {alat !== 'pilih' && alat !== 'kalibrasi' && TIPE_INFO[alat].poligon && garisDraft.length > 2 && (
-                            <polygon points={garisDraft.map((p) => `${p.x},${p.y}`).join(' ')} fill={TIPE_INFO[alat].warna} fillOpacity={0.15} />
+                          {alatUkur && TIPE_INFO[alatUkur].poligon && garisDraft.length > 2 && (
+                            <polygon points={garisDraft.map((p) => `${p.x},${p.y}`).join(' ')} fill={TIPE_INFO[alatUkur].warna} fillOpacity={0.15} />
                           )}
                           {alat !== 'jumlah' && (
                             <polyline
                               points={garisDraft.map((p) => `${p.x},${p.y}`).join(' ')}
                               fill="none"
-                              stroke={alat === 'kalibrasi' ? '#e11d48' : alat === 'pilih' ? '#000' : TIPE_INFO[alat].warna}
+                              stroke={alatUkur ? TIPE_INFO[alatUkur].warna : alat === 'kalibrasi' ? '#e11d48' : '#000'}
                               strokeWidth={3}
                               strokeDasharray="8 6"
                               vectorEffect="non-scaling-stroke"
@@ -716,6 +965,15 @@ export default function TakeoffClient({
                           {draft.map((p, i) => (
                             <circle key={i} cx={p.x} cy={p.y} r={5 / s} fill="#fff" stroke="#141412" strokeWidth={2} vectorEffect="non-scaling-stroke" />
                           ))}
+                        </g>
+                      )}
+                      {sheet.acuan && (
+                        <g transform={`translate(${sheet.acuan.x} ${sheet.acuan.y}) scale(${1 / s})`} className="pointer-events-none">
+                          <circle r={11} fill="none" stroke="#e11d48" strokeWidth={2} />
+                          <path d="M -17 0 L 17 0 M 0 -17 L 0 17" stroke="#e11d48" strokeWidth={2} />
+                          <text x={14} y={-12} fontSize={11} fontWeight={700} fill="#e11d48" stroke="#fff" strokeWidth={3} paintOrder="stroke">
+                            acuan
+                          </text>
                         </g>
                       )}
                       {kursor && alat !== 'pilih' && (
@@ -743,27 +1001,60 @@ export default function TakeoffClient({
             {tampilan !== '2d' && (
               <div className="glass relative h-[68vh] min-h-[460px] overflow-hidden rounded-[28px] bg-gradient-to-b from-white/60 to-[#e3e5df]">
                 <Takeoff3D
-                  key={sheet.id}
-                  marks={marksSheet}
-                  pxPerM={pxPerM}
-                  imageUrl={sheet.image_url}
-                  width={sheet.width}
-                  height={sheet.height}
+                  lembar={lembar3d}
+                  karpet={karpet3d}
                   selectedId={selId}
-                  onSelect={setSelId}
-                  lapisan={lapisan3d}
+                  onSelect={pilih3d}
+                  atap={atap3d}
+                  plafon={plafon3d}
+                  kunciBingkai={`${mode3d}|${mode3d === 'lembar' ? sheet.id : ''}|${sampaiLantai ?? ''}`}
+                  onApi={(a) => (api3dRef.current = a)}
                 />
-                <div className="absolute right-3 top-3 z-10 flex gap-1 rounded-full bg-white/90 p-1 text-xs font-semibold shadow">
-                  {(['atap', 'plafon'] as const).map((k) => (
-                    <button
-                      key={k}
-                      onClick={() => setLapisan3d((l) => ({ ...l, [k]: !l[k] }))}
-                      className={`rounded-full px-3 py-1 ${lapisan3d[k] ? 'bg-slate-900 text-white' : 'text-slate-500'}`}
+                <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-1.5">
+                  <div className="flex rounded-full bg-white/90 p-1 text-xs font-semibold shadow">
+                    {(['lembar', 'gedung'] as const).map((k) => (
+                      <button key={k} onClick={() => setMode3d(k)} className={`rounded-full px-3 py-1 ${mode3d === k ? 'bg-slate-900 text-white' : 'text-slate-500'}`}>
+                        {k === 'lembar' ? 'Lembar ini' : 'Gedung (semua lantai)'}
+                      </button>
+                    ))}
+                  </div>
+                  {mode3d === 'gedung' && daftarLantai.length > 1 && (
+                    <select
+                      value={sampaiLantai ?? ''}
+                      onChange={(e) => setSampaiLantai(e.target.value === '' ? null : Number(e.target.value))}
+                      className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold shadow"
+                      title="Potong gedung untuk melihat lantai di bawah"
                     >
-                      {k === 'atap' ? 'Atap' : 'Plafon'} {lapisan3d[k] ? 'tampil' : 'disembunyikan'}
-                    </button>
-                  ))}
+                      <option value="">Semua lantai + atap</option>
+                      {daftarLantai.map((lt) => (
+                        <option key={lt} value={lt}>
+                          Sampai {namaLantai(lt)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
+                <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1.5">
+                  <div className="flex rounded-full bg-white/90 p-1 text-xs font-semibold shadow">
+                    <span className="px-2 py-1 text-slate-400">Atap</span>
+                    {(['tampil', 'tembus', 'sembunyi'] as const).map((k) => (
+                      <button key={k} onClick={() => setAtap3d(k)} className={`rounded-full px-2.5 py-1 capitalize ${atap3d === k ? 'bg-slate-900 text-white' : 'text-slate-500'}`}>
+                        {k === 'tembus' ? 'tembus pandang' : k}
+                      </button>
+                    ))}
+                  </div>
+                  <button onClick={() => setPlafon3d(!plafon3d)} className={`rounded-full px-3 py-1.5 text-xs font-semibold shadow ${plafon3d ? 'bg-slate-900 text-white' : 'bg-white/90 text-slate-500'}`}>
+                    Plafon {plafon3d ? 'tampil' : 'sembunyi'}
+                  </button>
+                  <button onClick={() => api3dRef.current?.pas()} className="rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-600 shadow">
+                    Pas layar
+                  </button>
+                </div>
+                {mode3d === 'lembar' && sheet.peran === 'atap' && (
+                  <span className="absolute left-3 top-14 z-10 rounded-full bg-amber-50 px-3 py-1 text-[11px] text-amber-800 shadow">
+                    Lembar atap — buka “Gedung” untuk melihatnya di atas lantai teratas.
+                  </span>
+                )}
                 <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-slate-900/85 px-3.5 py-1.5 text-xs text-white">
                   Putar: seret · Geser: klik kanan · Zoom: roda mouse · Klik objek untuk memilih
                 </span>

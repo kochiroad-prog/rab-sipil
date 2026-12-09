@@ -63,7 +63,9 @@ export async function createSpk(formData: FormData) {
   const workerName = strOrNull(formData, 'worker_name')
   const workerPhone = strOrNull(formData, 'worker_phone')
   if (labourId) {
-    const { data: lab } = await supabase.from('labours').select('id, phone, owner_id').eq('id', labourId).maybeSingle()
+    const { data: lab } = await supabase.from('labours').select('id, phone, owner_id, status_kerja, status_alasan, name').eq('id', labourId).maybeSingle()
+    // Blacklist dijaga di server, bukan cuma disembunyikan dari pilihan.
+    if (lab?.status_kerja === 'blacklist') throw new Error(`${lab.name} berstatus blacklist: ${lab.status_alasan ?? ''}`)
     if (!lab) labourId = null
     // HP yang baru dilengkapi di SPK ikut tersimpan ke master (hanya bila masih kosong & milik sendiri)
     else if (!lab.phone && workerPhone && lab.owner_id === user.id) await supabase.from('labours').update({ phone: workerPhone }).eq('id', lab.id)

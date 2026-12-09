@@ -68,9 +68,65 @@ export function buatPustakaBahan(THREE: T) {
       c.stroke()
     }
   })
+  const rumput = teksturKanvas(THREE, (c, n) => {
+    c.fillStyle = '#5f9b3c'
+    c.fillRect(0, 0, n, n)
+    for (let i = 0; i < 900; i++) {
+      c.fillStyle = Math.random() > 0.5 ? 'rgba(40,90,25,.45)' : 'rgba(150,200,90,.35)'
+      c.fillRect(Math.random() * n, Math.random() * n, 1.5, 3)
+    }
+  })
+  const paving = teksturKanvas(THREE, (c, n) => {
+    c.fillStyle = '#8d8a84'
+    c.fillRect(0, 0, n, n)
+    c.strokeStyle = '#5f5c57'
+    c.lineWidth = 2
+    for (let r = 0; r < 4; r++) {
+      const y = (r * n) / 4
+      c.beginPath()
+      c.moveTo(0, y)
+      c.lineTo(n, y)
+      c.stroke()
+      for (let k = 0; k < 2; k++) {
+        const x = ((k + (r % 2) * 0.5) * n) / 2
+        c.beginPath()
+        c.moveTo(x, y)
+        c.lineTo(x, y + n / 4)
+        c.stroke()
+      }
+    }
+  })
+  const koral = teksturKanvas(THREE, (c, n) => {
+    c.fillStyle = '#d8d2c6'
+    c.fillRect(0, 0, n, n)
+    for (let i = 0; i < 260; i++) {
+      const g = 120 + Math.random() * 110
+      c.fillStyle = `rgb(${g},${g - 8},${g - 20})`
+      c.beginPath()
+      c.ellipse(Math.random() * n, Math.random() * n, 2 + Math.random() * 3, 2 + Math.random() * 2.5, Math.random() * 3, 0, Math.PI * 2)
+      c.fill()
+    }
+  })
+  const brc = teksturKanvas(THREE, (c, n) => {
+    c.clearRect(0, 0, n, n)
+    c.strokeStyle = '#d9dde2'
+    c.lineWidth = 3
+    for (let x = 0; x <= n; x += n / 4) {
+      c.beginPath()
+      c.moveTo(x, 0)
+      c.lineTo(x, n)
+      c.stroke()
+    }
+    for (let y = 0; y <= n; y += n / 2) {
+      c.beginPath()
+      c.moveTo(0, y)
+      c.lineTo(n, y)
+      c.stroke()
+    }
+  })
   const std = (o: THREEType.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.8, ...o })
   return {
-    tekstur: { keramik, genteng, bata, kayu },
+    tekstur: { keramik, genteng, bata, kayu, rumput, paving, koral, brc },
     beton: std({ color: '#b9b5ad', roughness: 0.95 }),
     batu: std({ color: '#857c6d', roughness: 1 }),
     dinding: std({ color: '#efe9df', map: bata }),
@@ -95,6 +151,16 @@ export function buatPustakaBahan(THREE: T) {
     pipaKotor: std({ color: '#7f8792', roughness: 0.5 }),
     kabel: std({ color: '#e5b31b', roughness: 0.5 }),
     toren: std({ color: '#2f6fd6', roughness: 0.45 }),
+    rumput: std({ color: '#ffffff', map: rumput, roughness: 1 }),
+    paving: std({ color: '#ffffff', map: paving, roughness: 0.9 }),
+    koral: std({ color: '#ffffff', map: koral, roughness: 1 }),
+    brc: new THREE.MeshStandardMaterial({ map: brc, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, metalness: 0.6, roughness: 0.35 }),
+    plesterLuar: std({ color: '#ece6da', roughness: 0.95 }),
+    besiGelap: std({ color: '#2f3237', metalness: 0.6, roughness: 0.4 }),
+    daunPohon: std({ color: '#3f7f34', roughness: 0.9 }),
+    batang: std({ color: '#6b4a2f', roughness: 1 }),
+    air: new THREE.MeshStandardMaterial({ color: '#3aa0d8', transparent: true, opacity: 0.6, roughness: 0.05, metalness: 0.1 }),
+    tanahGelap: std({ color: '#3d3a36', roughness: 1 }),
   }
 }
 export type Bahan = ReturnType<typeof buatPustakaBahan>
@@ -107,13 +173,20 @@ export function buangBahan(b: Bahan) {
 }
 
 /** Bangun seluruh model dari daftar ukuran. Semua satuan dalam meter. */
-export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: number, sel: string | null) {
+export type OpsiModel = {
+  /** Tinggi lantai dari susunan gedung (dinding tertinggi di semua lembar lantai ini). 0 untuk lembar atap. */
+  tinggiLantai?: number
+  /** Plat di lembar lantai ≥ 2 adalah plat lantai itu sendiri (di dasar), bukan dak di atasnya. */
+  platDiDasar?: boolean
+}
+
+export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: number, sel: string | null, opsi: OpsiModel = {}) {
   const root = new THREE.Group()
   const m2 = (p: { x: number; y: number }) => ({ x: p.x / pxPerM, z: p.y / pxPerM })
 
   const dindingMarks = marks.filter((m) => m.tipe === 'dinding' && !LAPISAN_DINDING.has(m.preset ?? ''))
-  const Hc = dindingMarks.length ? Math.max(...dindingMarks.map((m) => Number(m.tinggi) || 3)) : 3
-  const adaDinding = dindingMarks.length > 0
+  const Hc = opsi.tinggiLantai ?? (dindingMarks.length ? Math.max(...dindingMarks.map((m) => Number(m.tinggi) || 3)) : 3)
+  const adaDinding = dindingMarks.length > 0 && !opsi.platDiDasar
   const garis: GarisDinding[] = dindingMarks.map((m) => ({ id: m.id, points: m.points, tinggi: Number(m.tinggi) || 3 }))
 
   // ---- bukaan menempel ke dinding terdekat (≤ 60 cm) ----
@@ -175,6 +248,21 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
     const q = m2(t.proyeksi)
     const geser = tebal / 2 + kedalaman / 2
     return { x: q.x + nx * sisi * geser, z: q.z + ny * sisi * geser, rotY: -t.sudut + (sisi > 0 ? 0 : Math.PI) }
+  }
+
+  // garis pagar — pintu pagar berputar mengikuti garis pagar terdekat
+  const garisPagar: GarisDinding[] = marks
+    .filter((m) => m.tipe === 'panjang' && (m.preset ?? '').startsWith('pagar'))
+    .map((m) => ({ id: m.id, points: m.points, tinggi: 2 }))
+  // titik-titik berjarak tetap sepanjang polyline (tiang, kolom praktis, jeruji)
+  const sepanjang = (pts: { x: number; z: number }[], jarak: number, f: (x: number, z: number, rot: number) => void) => {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]
+      const b = pts[i]
+      const L = Math.hypot(b.x - a.x, b.z - a.z)
+      const n = Math.max(1, Math.round(L / jarak))
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) f(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, -Math.atan2(b.z - a.z, b.x - a.x))
+    }
   }
 
   for (const m of marks) {
@@ -241,8 +329,17 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
       else if (kunci === 'plafon_gypsum' || kunci === 'plafon_grc') lantai(0.012, Hc - 0.02, bahan.plafon)
       else if (kunci === 'waterproofing') lantai(0.01, 0.03, new THREE.MeshStandardMaterial({ color: '#3aa0d8', transparent: true, opacity: 0.55 }))
       else if (kunci === 'atap_genteng') atapPelana(THREE, g, bahan, m.points, pxPerM, Hc, p.kemiringan ?? 30, p.overstek ?? 0.6)
-      else if (kunci === 'kanopi') kanopi(THREE, g, bahan, m.points, pxPerM, Math.min(Hc, 2.8), p.kemiringan ?? 5)
+      else if (kunci === 'kanopi') kanopi(THREE, g, bahan, m.points, pxPerM, Hc > 0 ? Math.min(Hc, 2.8) : 0.4, p.kemiringan ?? 5)
       else if (kunci === 'bouwplank') pagarKeliling(THREE, g, bahan.kusen, pts, 0.6, 0.2)
+      else if (kunci === 'rumput') lantai(0.02, 0.0, bahan.rumput, 1.2)
+      else if (kunci === 'paving') lantai(0.06, -0.03, bahan.paving, 0.8)
+      else if (kunci === 'batu_koral') lantai(0.03, 0.0, bahan.koral, 0.8)
+      else if (kunci === 'kolam') {
+        const dalam = p.dalam || 0.8
+        lantai(0.02, -Math.min(0.25, dalam), bahan.air)
+        const tutup = [...pts, pts[0]]
+        for (let i = 1; i < tutup.length; i++) kotakSepanjang(g, tutup[i - 1], tutup[i], 0.15, -0.25, 0.15, bahan.batu, 0.15)
+      }
       else
         lantai(
           0.02,
@@ -255,7 +352,64 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
       else if (kunci === 'balok') for (let i = 1; i < pts.length; i++) kotakSepanjang(g, pts[i - 1], pts[i], p.b || 0.15, Hc - (p.h || 0.3), Hc, bahan.beton, p.b || 0.15)
       else if (kunci === 'pondasi_batu_kali')
         for (let i = 1; i < pts.length; i++) pondasiTrapesium(THREE, g, bahan.batu, pts[i - 1], pts[i], p.lebar_atas || 0.3, p.lebar_bawah || 0.6, p.tinggi_pondasi || 0.7)
-      else if (kunci === 'pagar_sementara') {
+      else if (kunci === 'pagar_tembok' || kunci === 'planter') {
+        const H = p.tinggi || (kunci === 'planter' ? 0.5 : 1.8)
+        for (let i = 1; i < pts.length; i++) kotakSepanjang(g, pts[i - 1], pts[i], 0.15, 0, H, bahan.plesterLuar, 0.15)
+        if (kunci === 'pagar_tembok') {
+          for (let i = 1; i < pts.length; i++) kotakSepanjang(g, pts[i - 1], pts[i], 0.22, H, H + 0.06, bahan.plesterLuar, 0.22)
+          sepanjang(pts, Math.max(0.5, p.jarak_kolom || 3), (x, z, rot) => {
+            const k = new THREE.Mesh(new THREE.BoxGeometry(0.22, H + 0.12, 0.22), bahan.plesterLuar)
+            k.position.set(x, (H + 0.12) / 2, z)
+            k.rotation.y = rot
+            k.castShadow = true
+            g.add(k)
+          })
+        } else {
+          // tanah isi bak
+          if (pts.length >= 3) {
+            const tanah = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: 0.02, bevelEnabled: false }), bahan.rumput)
+            tanah.rotation.x = -Math.PI / 2
+            tanah.position.y = H - 0.08
+            g.add(tanah)
+          }
+        }
+      } else if (kunci === 'pagar_besi') {
+        const Hd = p.tinggi_dinding ?? 0.6
+        const Hb = p.tinggi || 1.2
+        if (Hd > 0) for (let i = 1; i < pts.length; i++) kotakSepanjang(g, pts[i - 1], pts[i], 0.15, 0, Hd, bahan.plesterLuar, 0.15)
+        for (let i = 1; i < pts.length; i++) {
+          kotakSepanjang(g, pts[i - 1], pts[i], 0.04, Hd + Hb - 0.04, Hd + Hb, bahan.besiGelap)
+          kotakSepanjang(g, pts[i - 1], pts[i], 0.04, Hd + 0.06, Hd + 0.1, bahan.besiGelap)
+        }
+        sepanjang(pts, 0.15, (x, z) => {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.025, Hb, 0.025), bahan.besiGelap)
+          b.position.set(x, Hd + Hb / 2, z)
+          g.add(b)
+        })
+      } else if (kunci === 'pagar_brc') {
+        const H = p.tinggi || 1.2
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1]
+          const b = pts[i]
+          const len = Math.hypot(b.x - a.x, b.z - a.z)
+          if (len < 1e-3) continue
+          const geo = new THREE.PlaneGeometry(len, H)
+          const uv = geo.attributes.uv
+          for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * len) / 0.8, (uv.getY(k) * H) / 0.6)
+          const panel = new THREE.Mesh(geo, bahan.brc)
+          panel.position.set((a.x + b.x) / 2, H / 2 + 0.05, (a.z + b.z) / 2)
+          panel.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x)
+          g.add(panel)
+        }
+        sepanjang(pts, Math.max(0.5, p.jarak_tiang || 2.4), (x, z) => tiang(THREE, g, bahan.logam, x, z, H + 0.15, 0.06))
+      } else if (kunci === 'kanstin') {
+        for (let i = 1; i < pts.length; i++) kotakSepanjang(g, pts[i - 1], pts[i], 0.1, 0, 0.15, bahan.beton, 0.1)
+      } else if (kunci === 'saluran') {
+        for (let i = 1; i < pts.length; i++) {
+          kotakSepanjang(g, pts[i - 1], pts[i], 0.42, -0.02, 0.012, bahan.beton, 0.42)
+          kotakSepanjang(g, pts[i - 1], pts[i], 0.3, -0.01, 0.016, (p.tutup ?? 1) >= 1 ? bahan.besiGelap : bahan.tanahGelap, 0)
+        }
+      } else if (kunci === 'pagar_sementara') {
         for (let i = 1; i < pts.length; i++) kotakSepanjang(g, pts[i - 1], pts[i], 0.02, 0, 1.8, bahan.seng)
         for (const q of pts) tiang(THREE, g, bahan.kusen, q.x, q.z, 1.9, 0.06)
       } else {
@@ -393,6 +547,51 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
             tutup.position.y = 2.14
             benda.add(tangki, tutup)
             for (const [dx, dz] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) tiang(THREE, benda, bahan.logam, dx, dz, 1.0, 0.05)
+            benda.position.set(w.x, 0, w.z)
+          } else if (kunci === 'kolom_pagar') {
+            const b = p.b || 0.3
+            const t = p.tinggi || 2
+            const badan = new THREE.Mesh(new THREE.BoxGeometry(b, t, b), bahan.plesterLuar)
+            badan.position.y = t / 2
+            const topi = new THREE.Mesh(new THREE.BoxGeometry(b + 0.08, 0.08, b + 0.08), bahan.plesterLuar)
+            topi.position.y = t + 0.04
+            benda.add(badan, topi)
+            benda.position.set(w.x, 0, w.z)
+          } else if (kunci === 'pintu_pagar') {
+            const L = p.lebar || 3
+            const t = p.tinggi || 1.8
+            const rangka = (lx: number, ly: number, lz: number, x: number, y: number) => {
+              const r = new THREE.Mesh(new THREE.BoxGeometry(lx, ly, lz), bahan.besiGelap)
+              r.position.set(x, y, 0)
+              benda.add(r)
+            }
+            rangka(L, 0.05, 0.05, 0, t)
+            rangka(L, 0.05, 0.05, 0, 0.12)
+            rangka(0.06, t, 0.06, -L / 2, t / 2)
+            rangka(0.06, t, 0.06, L / 2, t / 2)
+            rangka(0.05, t, 0.05, 0, t / 2)
+            for (let x = -L / 2 + 0.14; x < L / 2 - 0.08; x += 0.14) rangka(0.022, t - 0.15, 0.022, x, t / 2 + 0.05)
+            const arah = tempelKeDinding(q, garisPagar, 1.2 * pxPerM)
+            const pos = arah ? m2(arah.proyeksi) : w
+            benda.position.set(pos.x, 0, pos.z)
+            benda.rotation.y = arah ? -arah.sudut : 0
+          } else if (kunci === 'pohon') {
+            const t = Math.max(0.8, p.tinggi || 2)
+            const batang = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * t * 0.5, 0.08 * t * 0.5, t * 0.45, 10), bahan.batang)
+            batang.position.y = t * 0.225
+            benda.add(batang)
+            for (const [dx, dy, dz, r] of [[0, 0.62, 0, 0.32], [0.14, 0.52, 0.08, 0.24], [-0.12, 0.55, -0.1, 0.25], [0.02, 0.8, 0.02, 0.22]]) {
+              const daun = new THREE.Mesh(new THREE.IcosahedronGeometry(r * t, 1), bahan.daunPohon)
+              daun.position.set(dx * t, dy * t, dz * t)
+              benda.add(daun)
+            }
+            benda.position.set(w.x, 0, w.z)
+          } else if (kunci === 'lampu_taman') {
+            const tiangL = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1, 12), bahan.besiGelap)
+            tiangL.position.y = 0.5
+            const kap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), bahan.lampu)
+            kap.position.y = 1.08
+            benda.add(tiangL, kap)
             benda.position.set(w.x, 0, w.z)
           } else {
             const warna = new THREE.MeshStandardMaterial({ color: m.warna, roughness: 0.5 })

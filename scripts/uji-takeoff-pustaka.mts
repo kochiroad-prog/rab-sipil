@@ -12,6 +12,7 @@ const v = (m: MarkPustaka, k: string) => kontribusiMark(m, s).find((x) => x.kunc
 cek('semua preset punya kategori yang dikenal', PRESET.every((p) => KATEGORI.some((k) => k.key === p.kategori)))
 cek('kunci preset unik', new Set(PRESET.map((p) => p.key)).size === PRESET.length)
 cek('kunci turunan unik per preset', PRESET.every((p) => new Set(p.turunan.map((t) => t.kunci)).size === p.turunan.length))
+cek('14 kategori (termasuk pagar & taman) semuanya terisi preset', KATEGORI.length === 14 && KATEGORI.every((k) => PRESET.some((p) => p.kategori === k.key)))
 cek('12 kategori semuanya terisi preset', KATEGORI.every((k) => PRESET.some((p) => p.kategori === k.key)))
 
 const dd = mk({ preset: 'dinding_bata', tinggi: 3, pengurang: 2 })
@@ -56,5 +57,29 @@ cek('tautan otomatis dinding → 4 turunan', Object.keys(t).length === 4, t)
 const r = rekapTakeoff([mk({ id: 'a', preset: 'dinding_bata', tinggi: 3, tautan: t }), mk({ id: 'b', preset: 'dinding_hebel', tinggi: 3, tautan: { acian: '3' } })], () => s)
 const acian = r.find((x) => x.ahsp_item_id === '3')!
 cek('rekap: acian bata (60) + acian hebel (60) = 120 m² dari 2 preset berbeda', dekat(acian.volume, 120) && acian.jumlahMark === 2, acian)
+
+// ---- Pagar & taman ----
+const pt = mk({ preset: 'pagar_tembok', tipe: 'panjang', tinggi: 2 })
+cek('pagar tembok 10 m × 2 = 20 m² bata', dekat(v(pt, 'bata'), 20))
+cek('plester pagar 2 sisi = 40 m²', dekat(v(pt, 'plester'), 40))
+cek('kolom praktis tiap 3 m: 5 bh × 0,15² × 2', dekat(v(pt, 'kolom'), 5 * 0.0225 * 2))
+const pv = mk({ preset: 'paving', tipe: 'luas', points: kotak, params: { kanstin: 1 } })
+cek('paving 100 m², kanstin keliling 40 m', dekat(v(pv, 'paving'), 100) && dekat(v(pv, 'kanstin'), 40))
+cek('paving tanpa kanstin → 0', dekat(v(mk({ preset: 'paving', tipe: 'luas', points: kotak }), 'kanstin'), 0))
+const kl = mk({ preset: 'kolam', tipe: 'luas', points: kotak, params: { dalam: 1 } })
+cek('kolam: waterproofing = 100 + 40 × 1', dekat(v(kl, 'wp'), 140))
+const ahspPagar = [
+  { id: 'brc', name: 'Pembuatan 1 m2 pagar BRC Galvanis', unit: 'm2' },
+  { id: 'rpt', name: 'Penanaman 1 m2 rumput', unit: 'm2' },
+  { id: 'pv', name: "Pemasangan 1 m2 Paving Block (Blok Beton) Natural Tebal 6 cm fc'20 Mpa dan Pengunci Uskup untuk Jalan Lingkungan (Jalan Lokal) Secara Manual", unit: 'm2' },
+  { id: 'lt', name: 'Pemasangan 1 Unit Lampu Taman 25 Watt + Tiang 1 M', unit: 'unit' },
+  { id: 'ud', name: "1 m' Saluran U-Ditch 30x30x120 cm dengan lantai kerja fc 10 Mpa", unit: "m'" },
+]
+const tBrc = tautanOtomatis(PRESET_BY_KEY.get('pagar_brc')!, ahspPagar)
+cek('pagar BRC tertaut AHSP BRC', tBrc.brc === 'brc')
+cek('rumput tertaut', tautanOtomatis(PRESET_BY_KEY.get('rumput')!, ahspPagar).rumput === 'rpt')
+cek('paving tertaut', tautanOtomatis(PRESET_BY_KEY.get('paving')!, ahspPagar).paving === 'pv')
+cek('lampu taman (satuan unit) tertaut', tautanOtomatis(PRESET_BY_KEY.get('lampu_taman')!, ahspPagar).unit === 'lt')
+cek("U-ditch (satuan m') tertaut", tautanOtomatis(PRESET_BY_KEY.get('saluran')!, ahspPagar).saluran === 'ud')
 console.log(gagal ? `\n${gagal} UJI GAGAL` : '\nSemua uji pustaka take-off lolos.')
 process.exit(gagal ? 1 : 0)

@@ -47,6 +47,12 @@ export type DokumenPdf = {
   paragrafAkhir?: string[]
   ttd?: { judul: string; nama: string; jabatan?: string; gambar?: string | null }[]
   namaFile: string
+  /** Gambar penuh lebar (denah take-off, tangkapan 3D). Tiap gambar boleh minta halaman sendiri. */
+  gambar?: { judul?: string; data: string; keterangan?: string; halamanBaru?: boolean }[]
+  format?: 'a4' | 'a3'
+  landscape?: boolean
+  /** true = kembalikan Blob, tidak langsung diunduh. */
+  tanpaUnduh?: boolean
 }
 
 const INK: [number, number, number] = [20, 20, 18]
@@ -234,7 +240,7 @@ function paragraf(doc: JsPDF, teks: string[], y: number) {
 
 export async function buatPdf(d: DokumenPdf) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const doc = new jsPDF({ unit: 'mm', format: d.format ?? 'a4', orientation: d.landscape ? 'landscape' : 'portrait' })
   const W = doc.internal.pageSize.getWidth()
   const H = doc.internal.pageSize.getHeight()
   const logo = await muatGambar('/brand/gostruc-logo-pdf.png')
@@ -243,6 +249,45 @@ export async function buatPdf(d: DokumenPdf) {
   y = judul(doc, d, y)
   y = kartuInfo(doc, d, y)
   if (d.paragrafAwal?.length) y = paragraf(doc, d.paragrafAwal, y)
+
+  for (const g of d.gambar ?? []) {
+    const ukuran: { w: number; h: number } = await new Promise((ok) => {
+      const img = new Image()
+      img.onload = () => ok({ w: img.naturalWidth, h: img.naturalHeight })
+      img.onerror = () => ok({ w: 4, h: 3 })
+      img.src = g.data
+    })
+    const ruangJudul = (g.judul ? 6 : 0) + (g.keterangan ? 6 : 0)
+    if (g.halamanBaru || y > H - FOOTER_H - 60) {
+      doc.addPage()
+      y = 18
+    }
+    if (g.judul) {
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10)
+      doc.setTextColor(...INK)
+      doc.text(g.judul, M, y)
+      y += 4
+    }
+    const maksW = W - 2 * M
+    const maksH = H - FOOTER_H - y - 4 - (g.keterangan ? 6 : 0)
+    const k = Math.min(maksW / ukuran.w, maksH / ukuran.h)
+    const w = ukuran.w * k
+    const h = ukuran.h * k
+    doc.setDrawColor(...GARIS)
+    doc.setLineWidth(0.3)
+    doc.addImage(g.data, formatGambar(g.data), M + (maksW - w) / 2, y, w, h, undefined, 'FAST')
+    doc.rect(M + (maksW - w) / 2, y, w, h)
+    y += h + 3
+    if (g.keterangan) {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.5)
+      doc.setTextColor(...ABU)
+      doc.text(doc.splitTextToSize(g.keterangan, maksW) as string[], M, y + 2)
+      y += 6
+    }
+    y += ruangJudul > 0 ? 2 : 0
+  }
 
   for (const t of d.tabel) {
     if (t.judul) {
@@ -385,6 +430,7 @@ export async function buatPdf(d: DokumenPdf) {
     doc.rect(0, H - 1.5, W, 1.5, 'F')
   }
 
+  if (d.tanpaUnduh) return doc.output('blob')
   doc.save(d.namaFile.replace(/[^\w.\- ]+/g, '_'))
 }
 

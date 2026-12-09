@@ -1,3 +1,4 @@
+import { aktivitasEfektif } from '@/lib/tenaga-kerja'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { generateManpowerPlan } from '@/lib/openrouter-manpower'
@@ -27,11 +28,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data: activities } = await supabase
     .from('work_activities')
-    .select('kategori_pekerjaan, activity_name, skill_kategori, unit, productivity_rate')
+    .select('id, menggantikan_id, kategori_pekerjaan, activity_name, skill_kategori, unit, productivity_rate')
     .returns<WorkActivity[]>()
 
   try {
-    const { result, model } = await generateManpowerPlan(rabItems, activities ?? [])
+    const { result, model } = await generateManpowerPlan(rabItems, aktivitasEfektif(activities ?? []))
 
     const { data: saved, error } = await supabase
       .from('manpower_plans')

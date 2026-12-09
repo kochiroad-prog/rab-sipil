@@ -129,3 +129,27 @@ export function kotakSejajar(pts: Titik[]) {
   const si = Math.sin(sudut)
   return { pusat: { x: uc * ci - vc * si, y: uc * si + vc * ci }, panjang: x1 - x0, lebar: y1 - y0, sudut }
 }
+
+/**
+ * Posisi & arah simbol pintu/jendela di denah 2D: menempel ke as dinding terdekat
+ * (≤ 60 cm), berputar searah dinding, selebar ukuran nyatanya. Dipakai layar & ekspor.
+ */
+export function posisiBukaan2d(
+  marks: { id: string; tipe: string; preset?: string | null; points: Titik[]; tinggi: number | null }[],
+  pxPerM: number | null,
+  lebarDari: (m: (typeof marks)[number]) => number | null,
+) {
+  const out = new Map<string, { x: number; y: number; sudut: number; lebarPx: number }>()
+  if (!pxPerM) return out
+  const garis = marks.filter((m) => m.tipe === 'dinding').map((m) => ({ id: m.id, points: m.points, tinggi: Number(m.tinggi) || 3 }))
+  for (const m of marks) {
+    if (m.tipe !== 'jumlah' || !m.preset || !['pintu', 'jendela', 'boven'].includes(m.preset)) continue
+    const lebar = lebarDari(m)
+    if (!lebar) continue
+    m.points.forEach((p, i) => {
+      const t = tempelKeDinding(p, garis, 0.6 * pxPerM)
+      out.set(`${m.id}:${i}`, { x: t?.proyeksi.x ?? p.x, y: t?.proyeksi.y ?? p.y, sudut: t?.sudut ?? 0, lebarPx: lebar * pxPerM })
+    })
+  }
+  return out
+}

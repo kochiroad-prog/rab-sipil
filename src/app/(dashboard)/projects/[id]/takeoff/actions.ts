@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { satuanSetara, TIPE_INFO, type Titik, type TipeUkur } from '@/lib/takeoff-ukur'
+import { KOLOM_LEMBAR, tebakLembar } from '@/lib/takeoff-lantai'
 import { PRESET_BY_KEY, rekapTakeoff, type MarkPustaka } from '@/lib/takeoff-pustaka'
 
 type Hasil<T = undefined> = ({ ok: true } & (T extends undefined ? object : { data: T })) | { ok: false; error: string }
@@ -15,6 +16,10 @@ export type SheetRow = {
   height: number
   px_per_m: number | null
   sort_order: number
+  lantai: number
+  peran: 'denah' | 'atap' | 'lain'
+  elevasi: number | null
+  acuan: { x: number; y: number } | null
 }
 
 export type MarkRow = {
@@ -53,18 +58,47 @@ export async function tambahLembar(
         width: Math.round(l.width),
         height: Math.round(l.height),
         sort_order: (count ?? 0) + i,
+        ...tebakLembar(l.name),
       })),
     )
-    .select('id, name, image_url, width, height, px_per_m, sort_order')
+    .select(KOLOM_LEMBAR)
   if (error) return { ok: false, error: error.message }
   revalidatePath(`/projects/${projectId}/takeoff`)
   return { ok: true, data: (data ?? []) as SheetRow[] }
 }
 
-export async function ubahLembar(projectId: string, sheetId: string, f: { name?: string; px_per_m?: number | null; kalibrasi?: unknown }): Promise<Hasil> {
+export async function ubahLembar(
+  projectId: string,
+  sheetId: string,
+  f: {
+    name?: string
+    px_per_m?: number | null
+    kalibrasi?: unknown
+    lantai?: number
+    peran?: 'denah' | 'atap' | 'lain'
+    elevasi?: number | null
+    acuan?: { x: number; y: number } | null
+  },
+): Promise<Hasil> {
   const supabase = await createClient()
   const upd: Record<string, unknown> = {}
   if (f.name !== undefined) upd.name = f.name.trim().slice(0, 120) || 'Lembar'
+  if (f.lantai !== undefined) {
+    if (!Number.isInteger(f.lantai) || f.lantai < -3 || f.lantai > 60) return { ok: false, error: 'Nomor lantai tidak valid.' }
+    upd.lantai = f.lantai
+  }
+  if (f.peran !== undefined) {
+    if (!['denah', 'atap', 'lain'].includes(f.peran)) return { ok: false, error: 'Jenis lembar tidak valid.' }
+    upd.peran = f.peran
+  }
+  if (f.elevasi !== undefined) {
+    if (f.elevasi !== null && !Number.isFinite(f.elevasi)) return { ok: false, error: 'Elevasi tidak valid.' }
+    upd.elevasi = f.elevasi
+  }
+  if (f.acuan !== undefined) {
+    if (f.acuan && !(Number.isFinite(f.acuan.x) && Number.isFinite(f.acuan.y))) return { ok: false, error: 'Titik acuan tidak valid.' }
+    upd.acuan = f.acuan ? { x: Math.round(f.acuan.x * 10) / 10, y: Math.round(f.acuan.y * 10) / 10 } : null
+  }
   if (f.px_per_m !== undefined) {
     if (f.px_per_m !== null && !(f.px_per_m > 0)) return { ok: false, error: 'Skala tidak valid.' }
     upd.px_per_m = f.px_per_m

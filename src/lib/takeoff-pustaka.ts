@@ -24,6 +24,8 @@ export type KategoriKey =
   | 'elektrikal'
   | 'mekanikal'
   | 'finishing'
+  | 'pagar'
+  | 'taman'
 
 export const KATEGORI: { key: KategoriKey; label: string; warna: string; ikon: string; ringkas: string }[] = [
   { key: 'persiapan', label: 'Persiapan', warna: '#64748b', ikon: 'flag', ringkas: 'Bouwplank, pagar sementara, pembersihan' },
@@ -38,6 +40,8 @@ export const KATEGORI: { key: KategoriKey; label: string; warna: string; ikon: s
   { key: 'elektrikal', label: 'Elektrikal', warna: '#ca8a04', ikon: 'zap', ringkas: 'Titik lampu, stop kontak, kabel, panel' },
   { key: 'mekanikal', label: 'Mekanikal', warna: '#be123c', ikon: 'fan', ringkas: 'AC, pompa, exhaust' },
   { key: 'finishing', label: 'Finishing', warna: '#9333ea', ikon: 'brush', ringkas: 'Cat, waterproofing, pelapis' },
+  { key: 'pagar', label: 'Pagar', warna: '#475569', ikon: 'fence', ringkas: 'Pagar tembok, besi/hollow, BRC, kolom & pintu pagar' },
+  { key: 'taman', label: 'Taman & lansekap', warna: '#15803d', ikon: 'tree', ringkas: 'Rumput, paving, pohon, kanstin, saluran, kolam, lampu taman' },
 ]
 
 export type ParamDef = { key: string; label: string; satuan: string; awal: number; langkah?: number; bantuan?: string }
@@ -589,6 +593,200 @@ export const PRESET: PresetDef[] = [
       { key: 'pengurang', label: 'Bukaan', satuan: 'm²', awal: 0, langkah: 0.1 },
     ],
     turunan: [{ kunci: 'keramik', label: 'Keramik dinding', satuan: 'm²', teks: 'p × tinggi − bukaan', rumus: (g, p) => Math.max(0, g.panjang * p.tinggi - p.pengurang), cari: [['keramik', 'dinding']] }],
+  },
+  // ---------------- Pagar ----------------
+  {
+    key: 'pagar_tembok',
+    kategori: 'pagar',
+    label: 'Pagar tembok bata',
+    deskripsi: 'Telusuri as pagar. Pondasi batu kali, sloof, bata dua sisi plester-aci-cat, kolom praktis tiap jarak.',
+    tipe: 'panjang',
+    params: [
+      { key: 'tinggi', label: 'Tinggi pagar', satuan: 'm', awal: 1.8, langkah: 0.1 },
+      { key: 'jarak_kolom', label: 'Jarak kolom praktis', satuan: 'm', awal: 3, langkah: 0.5 },
+      { key: 'lebar_pondasi', label: 'Lebar pondasi rata-rata', satuan: 'm', awal: 0.4, langkah: 0.05 },
+      { key: 'tinggi_pondasi', label: 'Tinggi pondasi', satuan: 'm', awal: 0.6, langkah: 0.05 },
+    ],
+    turunan: [
+      { kunci: 'galian', label: 'Galian tanah pondasi pagar', satuan: 'm³', teks: 'p × (lebar + 0,2) × (tinggi pondasi + 0,1)', rumus: (g, p) => g.panjang * (p.lebar_pondasi + 0.2) * (p.tinggi_pondasi + 0.1), cari: [['galian', 'tanah', 'pondasi'], ['galian', 'tanah']] },
+      { kunci: 'pondasi', label: 'Pondasi batu kali pagar', satuan: 'm³', teks: 'p × lebar × tinggi pondasi', rumus: (g, p) => g.panjang * p.lebar_pondasi * p.tinggi_pondasi, cari: [['pondasi', 'batu', 'kali'], ['pasangan', 'batu', 'kali']] },
+      { kunci: 'sloof', label: 'Sloof pagar 15/20', satuan: 'm³', teks: 'p × 0,15 × 0,2', rumus: (g) => g.panjang * 0.15 * 0.2, cari: [['sloof'], ['beton', 'sloof']] },
+      { kunci: 'kolom', label: 'Kolom praktis pagar', satuan: 'm³', teks: '(p ÷ jarak + 1) × 0,15 × 0,15 × tinggi', rumus: (g, p) => (Math.ceil(g.panjang / Math.max(0.5, p.jarak_kolom)) + 1) * 0.15 * 0.15 * p.tinggi, cari: [['kolom', 'praktis'], ['kolom']] },
+      { kunci: 'bata', label: 'Pasangan bata pagar', satuan: 'm²', teks: 'p × tinggi', rumus: (g, p) => g.panjang * p.tinggi, cari: [['pasangan', 'bata'], ['dinding', 'bata']] },
+      { kunci: 'plester', label: 'Plester pagar 2 sisi', satuan: 'm²', teks: 'p × tinggi × 2', rumus: (g, p) => g.panjang * p.tinggi * 2, cari: [['plester'], ['plesteran']] },
+      { kunci: 'aci', label: 'Acian pagar 2 sisi', satuan: 'm²', teks: 'p × tinggi × 2', rumus: (g, p) => g.panjang * p.tinggi * 2, cari: [['acian'], ['aci']] },
+      { kunci: 'cat', label: 'Cat tembok luar pagar', satuan: 'm²', teks: 'p × tinggi × 2', rumus: (g, p) => g.panjang * p.tinggi * 2, cari: [['cat', 'tembok', 'luar'], ['cat', 'dinding', 'luar'], ['cat', 'tembok']] },
+    ],
+  },
+  {
+    key: 'pagar_besi',
+    kategori: 'pagar',
+    label: 'Pagar besi / hollow',
+    deskripsi: 'Telusuri garis pagar besi di atas dinding rendah (atau langsung di tanah bila tinggi dinding 0).',
+    tipe: 'panjang',
+    params: [
+      { key: 'tinggi', label: 'Tinggi besi', satuan: 'm', awal: 1.2, langkah: 0.1 },
+      { key: 'tinggi_dinding', label: 'Dinding bawah', satuan: 'm', awal: 0.6, langkah: 0.1 },
+    ],
+    turunan: [
+      { kunci: 'besi', label: 'Pagar besi hollow', satuan: 'm²', teks: 'p × tinggi besi', rumus: (g, p) => g.panjang * p.tinggi, cari: [['pagar', 'besi'], ['pagar', 'hollow'], ['rangka', 'hollow', 'galvanis', '20x40'], ['hollow']] },
+      { kunci: 'cat_besi', label: 'Cat besi pagar 2 sisi', satuan: 'm²', teks: 'p × tinggi × 2', rumus: (g, p) => g.panjang * p.tinggi * 2, cari: [['cat', 'besi'], ['meni']] },
+      { kunci: 'bata', label: 'Dinding bawah pagar', satuan: 'm²', teks: 'p × dinding bawah', rumus: (g, p) => g.panjang * p.tinggi_dinding, cari: [['pasangan', 'bata'], ['dinding', 'bata']] },
+      { kunci: 'plester', label: 'Plester + aci dinding bawah 2 sisi', satuan: 'm²', teks: 'p × dinding bawah × 2', rumus: (g, p) => g.panjang * p.tinggi_dinding * 2, cari: [['plester'], ['plesteran']] },
+    ],
+  },
+  {
+    key: 'pagar_brc',
+    kategori: 'pagar',
+    label: 'Pagar BRC / panel',
+    deskripsi: 'Telusuri garis pagar BRC galvanis atau panel beton pracetak.',
+    tipe: 'panjang',
+    params: [
+      { key: 'tinggi', label: 'Tinggi panel', satuan: 'm', awal: 1.2, langkah: 0.1 },
+      { key: 'jarak_tiang', label: 'Jarak tiang', satuan: 'm', awal: 2.4, langkah: 0.1 },
+    ],
+    turunan: [
+      { kunci: 'brc', label: 'Pagar BRC', satuan: 'm²', teks: 'p × tinggi', rumus: (g, p) => g.panjang * p.tinggi, cari: [['pagar', 'brc'], ['brc'], ['panel', 'beton', 'pagar']] },
+      { kunci: 'tiang', label: 'Tiang pagar', satuan: 'bh', teks: 'p ÷ jarak + 1', rumus: (g, p) => Math.ceil(g.panjang / Math.max(0.5, p.jarak_tiang)) + 1, cari: [['tiang', 'pagar']] },
+    ],
+  },
+  {
+    key: 'kolom_pagar',
+    kategori: 'pagar',
+    label: 'Kolom pagar (pilar)',
+    deskripsi: 'Klik tiap pilar pagar. Ukuran & tinggi dari parameter.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'b', label: 'Sisi pilar', satuan: 'm', awal: 0.3, langkah: 0.05 },
+      { key: 'tinggi', label: 'Tinggi pilar', satuan: 'm', awal: 2, langkah: 0.1 },
+    ],
+    turunan: [
+      { kunci: 'beton', label: 'Beton kolom pilar', satuan: 'm³', teks: 'n × b² × tinggi', rumus: (g, p) => g.n * p.b * p.b * p.tinggi, cari: [['beton', 'kolom'], ['kolom']] },
+      { kunci: 'plester', label: 'Plester + aci pilar', satuan: 'm²', teks: 'n × 4b × tinggi', rumus: (g, p) => g.n * 4 * p.b * p.tinggi, cari: [['plester'], ['plesteran']] },
+    ],
+  },
+  {
+    key: 'pintu_pagar',
+    kategori: 'pagar',
+    label: 'Pintu pagar / gerbang',
+    deskripsi: 'Klik tiap pintu pagar. Lebar total (dua daun dihitung satu bukaan).',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar', label: 'Lebar bukaan', satuan: 'm', awal: 3, langkah: 0.1 },
+      { key: 'tinggi', label: 'Tinggi', satuan: 'm', awal: 1.8, langkah: 0.1 },
+    ],
+    turunan: [
+      { kunci: 'pintu', label: 'Pintu pagar besi', satuan: 'm²', teks: 'n × lebar × tinggi', rumus: (g, p) => g.n * p.lebar * p.tinggi, cari: [['pintu', 'pagar'], ['gerbang'], ['pagar', 'besi'], ['hollow']] },
+      { kunci: 'cat', label: 'Cat besi pintu pagar 2 sisi', satuan: 'm²', teks: 'n × lebar × tinggi × 2', rumus: (g, p) => g.n * p.lebar * p.tinggi * 2, cari: [['cat', 'besi']] },
+      { kunci: 'rel', label: 'Rel / engsel & kunci', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['rel', 'pintu'], ['engsel'], ['kunci']] },
+    ],
+  },
+
+  // ---------------- Taman & lansekap ----------------
+  {
+    key: 'rumput',
+    kategori: 'taman',
+    label: 'Rumput',
+    deskripsi: 'Klik sudut area rumput. Tanah humus ikut dihitung.',
+    tipe: 'luas',
+    params: [{ key: 'tebal_humus', label: 'Tebal tanah humus', satuan: 'm', awal: 0.1, langkah: 0.05 }],
+    turunan: [
+      { kunci: 'rumput', label: 'Penanaman rumput', satuan: 'm²', teks: 'luas', rumus: (g) => g.luas, cari: [['penanaman', 'rumput'], ['rumput']] },
+      { kunci: 'humus', label: 'Urugan tanah humus', satuan: 'm³', teks: 'luas × tebal humus', rumus: (g, p) => g.luas * p.tebal_humus, cari: [['humus'], ['tanah', 'subur'], ['urug', 'tanah']] },
+    ],
+  },
+  {
+    key: 'paving',
+    kategori: 'taman',
+    label: 'Paving block / carport',
+    deskripsi: 'Klik sudut area paving. Pasir alas & kanstin keliling opsional.',
+    tipe: 'luas',
+    params: [
+      { key: 'tebal_pasir', label: 'Tebal pasir alas', satuan: 'm', awal: 0.05, langkah: 0.01 },
+      { key: 'kanstin', label: 'Kanstin keliling (1 = ya)', satuan: '', awal: 0, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'paving', label: 'Pasang paving block', satuan: 'm²', teks: 'luas', rumus: (g) => g.luas, cari: [['paving', 'block', '6', 'cm', 'manual'], ['paving', 'block'], ['paving']] },
+      { kunci: 'pasir', label: 'Pasir alas paving', satuan: 'm³', teks: 'luas × tebal pasir', rumus: (g, p) => g.luas * p.tebal_pasir, cari: [['urug', 'pasir'], ['pasir', 'urug']] },
+      { kunci: 'kanstin', label: 'Kanstin keliling', satuan: 'm', teks: 'keliling × (kanstin ? 1 : 0)', rumus: (g, p) => (p.kanstin >= 1 ? g.keliling : 0), cari: [['kanstin', '10x20'], ['kanstin']] },
+    ],
+  },
+  {
+    key: 'batu_koral',
+    kategori: 'taman',
+    label: 'Batu koral / batu alam',
+    deskripsi: 'Klik sudut area koral sikat, batu taman, atau batu alam.',
+    tipe: 'luas',
+    params: [],
+    turunan: [{ kunci: 'koral', label: 'Batu koral / batu alam', satuan: 'm²', teks: 'luas', rumus: (g) => g.luas, cari: [['koral'], ['batu', 'alam'], ['batu', 'sikat']] }],
+  },
+  {
+    key: 'kanstin',
+    kategori: 'taman',
+    label: 'Kanstin / topi-topi',
+    deskripsi: 'Telusuri garis kanstin pembatas taman/jalan.',
+    tipe: 'panjang',
+    params: [],
+    turunan: [{ kunci: 'kanstin', label: 'Pasang kanstin', satuan: 'm', teks: 'panjang', rumus: (g) => g.panjang, cari: [['kanstin', '10x20'], ['kanstin']] }],
+  },
+  {
+    key: 'saluran',
+    kategori: 'taman',
+    label: 'Saluran / U-ditch',
+    deskripsi: 'Telusuri saluran drainase halaman. Tutup grill opsional.',
+    tipe: 'panjang',
+    params: [{ key: 'tutup', label: 'Pakai tutup (1 = ya)', satuan: '', awal: 1, langkah: 1 }],
+    turunan: [
+      { kunci: 'saluran', label: 'Saluran U-ditch', satuan: 'm', teks: 'panjang', rumus: (g) => g.panjang, cari: [['u-ditch', '30x30'], ['u-ditch'], ['saluran']] },
+      { kunci: 'tutup', label: 'Tutup / grill saluran', satuan: 'm', teks: 'panjang × (tutup ? 1 : 0)', rumus: (g, p) => (p.tutup >= 1 ? g.panjang : 0), cari: [['grill', 'saluran'], ['tutup', 'u-ditch']] },
+    ],
+  },
+  {
+    key: 'pohon',
+    kategori: 'taman',
+    label: 'Pohon / tanaman',
+    deskripsi: 'Klik tiap pohon atau tanaman besar.',
+    tipe: 'jumlah',
+    params: [{ key: 'tinggi', label: 'Tinggi tanaman', satuan: 'm', awal: 2, langkah: 0.5 }],
+    turunan: [{ kunci: 'pohon', label: 'Penanaman pohon', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['penanaman', 'pohon', 'kecil'], ['penaman', 'pohon'], ['pohon']] }],
+  },
+  {
+    key: 'planter',
+    kategori: 'taman',
+    label: 'Bak tanaman / planter box',
+    deskripsi: 'Telusuri dinding bak tanaman (bata, plester, aci dua sisi).',
+    tipe: 'panjang',
+    params: [{ key: 'tinggi', label: 'Tinggi bak', satuan: 'm', awal: 0.5, langkah: 0.05 }],
+    turunan: [
+      { kunci: 'bata', label: 'Pasangan bata bak tanaman', satuan: 'm²', teks: 'p × tinggi', rumus: (g, p) => g.panjang * p.tinggi, cari: [['pasangan', 'bata'], ['dinding', 'bata']] },
+      { kunci: 'plester', label: 'Plester + aci bak 2 sisi', satuan: 'm²', teks: 'p × tinggi × 2', rumus: (g, p) => g.panjang * p.tinggi * 2, cari: [['plester'], ['plesteran']] },
+    ],
+  },
+  {
+    key: 'kolam',
+    kategori: 'taman',
+    label: 'Kolam ikan / hias',
+    deskripsi: 'Klik sudut kolam. Galian, lantai & dinding beton, waterproofing.',
+    tipe: 'luas',
+    params: [{ key: 'dalam', label: 'Kedalaman', satuan: 'm', awal: 0.8, langkah: 0.1 }],
+    turunan: [
+      { kunci: 'galian', label: 'Galian kolam', satuan: 'm³', teks: 'luas × (dalam + 0,15)', rumus: (g, p) => g.luas * (p.dalam + 0.15), cari: [['galian', 'tanah']] },
+      { kunci: 'lantai', label: 'Beton lantai kolam t=12 cm', satuan: 'm³', teks: 'luas × 0,12', rumus: (g) => g.luas * 0.12, cari: [['beton', 'lantai'], ['beton', 'mutu']] },
+      { kunci: 'dinding', label: 'Dinding kolam (bata/beton)', satuan: 'm²', teks: 'keliling × dalam', rumus: (g, p) => g.keliling * p.dalam, cari: [['pasangan', 'bata'], ['dinding', 'bata']] },
+      { kunci: 'wp', label: 'Waterproofing kolam', satuan: 'm²', teks: 'luas + keliling × dalam', rumus: (g, p) => g.luas + g.keliling * p.dalam, cari: [['waterproof'], ['pelapis', 'kedap']] },
+    ],
+  },
+  {
+    key: 'lampu_taman',
+    kategori: 'taman',
+    label: 'Lampu taman',
+    deskripsi: 'Klik tiap lampu taman / lampu tiang.',
+    tipe: 'jumlah',
+    params: [],
+    turunan: [
+      { kunci: 'unit', label: 'Lampu taman + tiang', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['lampu', 'taman', 'tiang'], ['lampu', 'taman']] },
+      { kunci: 'titik', label: 'Instalasi titik lampu taman', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['instalasi', 'lampu', 'taman'], ['lampu', 'luar']] },
+    ],
   },
 ]
 

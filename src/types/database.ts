@@ -209,7 +209,8 @@ export type JobTemplateItem = {
 }
 
 export type SkillKategori =
-  | 'tukang_batu' | 'tukang_besi' | 'tukang_kayu' | 'tukang_cat' | 'mandor' | 'operator_alat' | 'helper' | 'lainnya'
+  | 'tukang_batu' | 'tukang_besi' | 'tukang_kayu' | 'tukang_cat' | 'tukang_keramik' | 'tukang_listrik'
+  | 'tukang_pipa' | 'tukang_las' | 'tukang_gypsum' | 'tukang_taman' | 'mandor' | 'operator_alat' | 'helper' | 'lainnya'
 
 export type Labour = {
   id: string
@@ -226,6 +227,17 @@ export type Labour = {
   updated_at: string
   phone: string | null
   bank_info: string | null
+  spesialisasi: string[]
+  hourly_rate: number | null
+  address: string | null
+  bank_name: string | null
+  account_number: string | null
+  account_name: string | null
+  quality_score: number | null
+  speed_score: number | null
+  status_kerja: 'aktif' | 'peringatan' | 'blacklist'
+  status_alasan: string | null
+  status_pada: string | null
 }
 
 export type WorkActivity = {
@@ -237,6 +249,7 @@ export type WorkActivity = {
   unit: string
   productivity_rate: number
   notes: string | null
+  menggantikan_id?: string | null
   created_at: string
   updated_at: string
 }
