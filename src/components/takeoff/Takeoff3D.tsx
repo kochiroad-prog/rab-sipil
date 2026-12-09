@@ -1,18 +1,11 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import type { MarkUkur } from '@/lib/takeoff-ukur'
-
-type Mark3D = MarkUkur & { warna: string }
+import type { Mark3D } from './model3d'
 
 /**
- * Pratinjau 3D hasil take-off: denah diangkat jadi bangunan.
- *  - dinding → balok setinggi `tinggi`, tebal 15 cm, mengikuti garis yang ditelusuri
- *  - plat    → poligon diekstrusi setebal `tebal`
- *  - luas    → bidang tipis transparan (lantai/plafon/keramik)
- *  - panjang → garis/pipa tipis
- *  - jumlah  → silinder kecil di tiap titik
- * Denah asli tampil sebagai "karpet" di lantai supaya bisa dicocokkan.
+ * Pratinjau 3D hasil take-off: denah diangkat jadi bangunan parametrik
+ * (lihat model3d.ts). Denah asli tampil sebagai "karpet" di lantai.
  */
 export default function Takeoff3D({
   marks,
@@ -56,6 +49,8 @@ export default function Takeoff3D({
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
       renderer.outputColorSpace = THREE.SRGBColorSpace
       renderer.shadowMap.enabled = true
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap
+      renderer.toneMapping = THREE.ACESFilmicToneMapping
       renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none'
       el.appendChild(renderer.domElement)
 
@@ -72,6 +67,9 @@ export default function Takeoff3D({
       controls.target.set(cx, 0, cz)
       controls.enableDamping = true
       controls.maxPolarAngle = Math.PI / 2.05
+      controls.minDistance = 0.4
+      controls.maxDistance = besar * 6
+      controls.zoomSpeed = 1.2
       controls.update()
 
       scene.add(new THREE.HemisphereLight('#ffffff', '#cfc9bf', 1.4))
@@ -102,83 +100,24 @@ export default function Takeoff3D({
         scene.add(karpet)
       }
 
+      const { bangunModel, buatPustakaBahan, buangBahan } = await import('./model3d')
+      const bahan = buatPustakaBahan(THREE)
+      const bersama = new Set<unknown>(Object.values(bahan))
       const grup = new THREE.Group()
       scene.add(grup)
-      const ke3 = (p: { x: number; y: number }) => new THREE.Vector2(p.x / pxPerM, p.y / pxPerM)
 
       const bersihkan = () => {
         grup.traverse((o) => {
           const a = o as unknown as { geometry?: { dispose(): void }; material?: { dispose(): void } }
           a.geometry?.dispose()
-          a.material?.dispose()
+          if (a.material && !bersama.has(a.material)) a.material.dispose()
         })
         grup.clear()
       }
 
       const rebuild = (ms: Mark3D[], sel: string | null) => {
         bersihkan()
-        for (const m of ms) {
-          const pilih = m.id === sel
-          // warna dilunakkan supaya model tidak menyilaukan; yang dipilih memakai warna penuh
-          const warna = pilih ? new THREE.Color(m.warna) : new THREE.Color(m.warna).lerp(new THREE.Color('#ffffff'), m.tipe === 'dinding' ? 0.45 : 0.2)
-          const mat = new THREE.MeshStandardMaterial({
-            color: warna,
-            roughness: 0.75,
-            emissive: pilih ? warna : new THREE.Color('#000'),
-            emissiveIntensity: pilih ? 0.45 : 0,
-            transparent: m.tipe === 'luas',
-            opacity: m.tipe === 'luas' ? 0.45 : 1,
-          })
-          const pts = m.points.map(ke3)
-          if (m.tipe === 'dinding') {
-            const h = Math.max(0.1, Number(m.tinggi) || 3)
-            for (let i = 1; i < pts.length; i++) {
-              const a = pts[i - 1]
-              const b = pts[i]
-              const len = a.distanceTo(b)
-              if (len < 1e-3) continue
-              const g = new THREE.BoxGeometry(len + 0.15, h, 0.15)
-              const mesh = new THREE.Mesh(g, mat)
-              mesh.position.set((a.x + b.x) / 2, h / 2, (a.y + b.y) / 2)
-              mesh.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x)
-              mesh.castShadow = true
-              mesh.receiveShadow = true
-              mesh.userData.id = m.id
-              grup.add(mesh)
-            }
-          } else if (m.tipe === 'plat' || m.tipe === 'luas') {
-            if (pts.length < 3) continue
-            const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.y)))
-            const tebal = m.tipe === 'plat' ? Math.max(0.02, Number(m.tebal) || 0.12) : 0.02
-            const g = new THREE.ExtrudeGeometry(shape, { depth: tebal, bevelEnabled: false })
-            const mesh = new THREE.Mesh(g, mat)
-            mesh.rotation.x = -Math.PI / 2
-            mesh.position.y = m.tipe === 'plat' ? 0 : 0.01
-            mesh.castShadow = m.tipe === 'plat'
-            mesh.receiveShadow = true
-            mesh.userData.id = m.id
-            grup.add(mesh)
-          } else if (m.tipe === 'panjang') {
-            if (pts.length < 2) continue
-            const curve = new THREE.CurvePath<InstanceType<typeof THREE.Vector3>>()
-            for (let i = 1; i < pts.length; i++) {
-              curve.add(new THREE.LineCurve3(new THREE.Vector3(pts[i - 1].x, 0.06, pts[i - 1].y), new THREE.Vector3(pts[i].x, 0.06, pts[i].y)))
-            }
-            const g = new THREE.TubeGeometry(curve, Math.max(2, pts.length * 4), 0.05, 6, false)
-            const mesh = new THREE.Mesh(g, mat)
-            mesh.userData.id = m.id
-            grup.add(mesh)
-          } else if (m.tipe === 'jumlah') {
-            for (const p of pts) {
-              const g = new THREE.CylinderGeometry(0.15, 0.15, 0.6, 16)
-              const mesh = new THREE.Mesh(g, mat)
-              mesh.position.set(p.x, 0.3, p.y)
-              mesh.castShadow = true
-              mesh.userData.id = m.id
-              grup.add(mesh)
-            }
-          }
-        }
+        grup.add(bangunModel(THREE, bahan, ms, pxPerM, sel))
       }
       apiRef.current = { rebuild }
 
@@ -192,8 +131,10 @@ export default function Takeoff3D({
         const r = renderer.domElement.getBoundingClientRect()
         v2.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
         ray.setFromCamera(v2, camera)
-        const hit = ray.intersectObjects(grup.children, false)[0]
-        onSelectRef.current?.((hit?.object.userData.id as string) ?? null)
+        const hit = ray.intersectObjects(grup.children, true)[0]
+        let o: { userData: Record<string, unknown>; parent: unknown } | null = hit?.object ?? null
+        while (o && !o.userData.id) o = o.parent as typeof o
+        onSelectRef.current?.((o?.userData.id as string) ?? null)
       }
       renderer.domElement.addEventListener('pointerdown', onDown)
       renderer.domElement.addEventListener('pointerup', onUp)
@@ -225,6 +166,7 @@ export default function Takeoff3D({
         renderer.domElement.removeEventListener('pointerup', onUp)
         controls.dispose()
         bersihkan()
+        buangBahan(bahan)
         tex?.dispose()
         scene.traverse((o) => {
           const a = o as unknown as { geometry?: { dispose(): void }; material?: { dispose(): void } }

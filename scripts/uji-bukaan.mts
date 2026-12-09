@@ -1,0 +1,34 @@
+/** Bukaan dinding & atap untuk 3D take-off. npx tsx scripts/uji-bukaan.mts */
+import { kotakSejajar, potongDinding, tempelKeDinding, ukuranBukaan } from '../src/lib/takeoff-bukaan.ts'
+let gagal = 0
+const cek = (n: string, ok: boolean, i?: unknown) => { if (ok) console.log('  ✓', n); else { gagal++; console.log('  ✗', n, i ?? '') } }
+const dekat = (a: number, b: number) => Math.abs(a - b) < 1e-6
+
+const dinding = [{ id: 'D', points: [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }], tinggi: 3 }]
+const t = tempelKeDinding({ x: 100, y: 20 }, dinding, 60)!
+cek('titik 20 px dari as menempel ke segmen 1', t?.dindingId === 'D' && t.segmen === 1 && dekat(t.t, 0.25))
+cek('sudut segmen horizontal = 0', dekat(t.sudut, 0))
+cek('di luar batas tidak menempel', tempelKeDinding({ x: 100, y: 100 }, dinding, 60) === null)
+const t2 = tempelKeDinding({ x: 390, y: 150 }, dinding, 60)!
+cek('segmen vertikal → sudut 90°', t2.segmen === 2 && dekat(t2.sudut, Math.PI / 2))
+
+const pintu = ukuranBukaan('pintu', { lebar_pintu: 0.9, tinggi_pintu: 2.1 })!
+const jendela = ukuranBukaan('jendela', { lebar_jendela: 1.2, tinggi_jendela: 1.2 })!
+cek('pintu dari lantai', pintu.bawah === 0 && pintu.atas === 2.1)
+cek('jendela ambang atas sejajar pintu, bawah 0,9', dekat(jendela.atas, 2.1) && dekat(jendela.bawah, 0.9))
+
+const kotak = potongDinding(4, 3, [{ ...pintu, pusat: 1 }, { ...jendela, pusat: 3 }])
+const luas = kotak.reduce((a, k) => a + (k.akhir - k.mulai) * (k.atas - k.bawah), 0)
+cek('luas dinding = penuh − bukaan', dekat(luas, 12 - 0.9 * 2.1 - 1.2 * 1.2), luas)
+cek('ada ambang di atas pintu & dinding di bawah jendela', kotak.some((k) => dekat(k.bawah, 2.1)) && kotak.some((k) => k.bawah === 0 && dekat(k.atas, 0.9)))
+const tumpuk = potongDinding(4, 3, [{ ...pintu, pusat: 1 }, { ...pintu, pusat: 1.3 }])
+const luasT = tumpuk.reduce((a, k) => a + (k.akhir - k.mulai) * (k.atas - k.bawah), 0)
+cek('bukaan bertumpuk tidak membuat luas negatif', luasT > 0 && luasT < 12, luasT)
+cek('bukaan di ujung dipotong ke panjang dinding', potongDinding(2, 3, [{ ...pintu, pusat: 1.9 }]).every((k) => k.akhir <= 2 + 1e-9))
+
+const k = kotakSejajar([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 6 }, { x: 0, y: 6 }])
+cek('kotak atap 10×6, pusat (5,3)', dekat(k.panjang, 10) && dekat(k.lebar, 6) && dekat(k.pusat.x, 5) && dekat(k.pusat.y, 3))
+const kr = kotakSejajar([{ x: 0, y: 0 }, { x: 0, y: 12 }, { x: 5, y: 12 }, { x: 5, y: 0 }])
+cek('bidang memanjang vertikal: bubungan ikut sisi terpanjang', dekat(kr.panjang, 12) && dekat(kr.lebar, 5))
+console.log(gagal ? `\n${gagal} GAGAL` : '\nSemua lolos')
+process.exit(gagal ? 1 : 0)

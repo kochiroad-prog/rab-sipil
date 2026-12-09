@@ -40,6 +40,7 @@ import {
   KATEGORI,
   KATEGORI_BY_KEY,
   PRESET_BY_KEY,
+  paramEfektif,
   bukaanMark,
   kontribusiMark,
   rekapTakeoff,
@@ -47,6 +48,8 @@ import {
   type PresetDef,
 } from '@/lib/takeoff-pustaka'
 import { IkonKategori, KartuPekerjaan, PustakaModal } from './PustakaTakeoff'
+import { LegendaSimbol, SimbolTitik, gayaGaris } from './SimbolDenah'
+import { tempelKeDinding, ukuranBukaan } from '@/lib/takeoff-bukaan'
 import {
   hapusLembar,
   hapusMark,
@@ -113,6 +116,33 @@ export default function TakeoffClient({
   const pxPerM = sheet?.px_per_m ? Number(sheet.px_per_m) : null
   const marksSheet = useMemo(() => marks.filter((m) => m.sheet_id === sheetId), [marks, sheetId])
   const sel = marks.find((m) => m.id === selId) ?? null
+  // Pintu/jendela menempel & berputar mengikuti dinding terdekat (sama dengan 3D).
+  const bukaan2d = useMemo(() => {
+    const out = new Map<string, { x: number; y: number; sudut: number; lebarPx: number }>()
+    if (!pxPerM) return out
+    const garis = marksSheet
+      .filter((m) => m.tipe === 'dinding')
+      .map((m) => ({ id: m.id, points: m.points, tinggi: Number(m.tinggi) || 3 }))
+    for (const m of marksSheet) {
+      if (m.tipe !== 'jumlah' || !m.preset || !['pintu', 'jendela', 'boven'].includes(m.preset)) continue
+      const pr = PRESET_BY_KEY.get(m.preset)
+      if (!pr) continue
+      const uk = ukuranBukaan(m.preset, paramEfektif(m, pr))
+      if (!uk) continue
+      m.points.forEach((p, i) => {
+        const t = tempelKeDinding(p, garis, 0.6 * pxPerM)
+        out.set(`${m.id}:${i}`, { x: t?.proyeksi.x ?? p.x, y: t?.proyeksi.y ?? p.y, sudut: t?.sudut ?? 0, lebarPx: uk.lebar * pxPerM })
+      })
+    }
+    return out
+  }, [marksSheet, pxPerM])
+  const legenda = useMemo(() => {
+    const ada = new Map<string, { preset: string; label: string; warna: string }>()
+    for (const m of marksSheet)
+      if (m.tipe === 'jumlah' && m.preset && !ada.has(m.preset))
+        ada.set(m.preset, { preset: m.preset, label: PRESET_BY_KEY.get(m.preset)?.label ?? m.preset, warna: m.warna })
+    return [...ada.values()]
+  }, [marksSheet])
   const ahspById = useMemo(() => new Map(ahspItems.map((a) => [a.id, a])), [ahspItems])
   const skalaMark = useCallback(
     (m: { sheet_id?: string }) => {
@@ -234,37 +264,97 @@ export default function TakeoffClient({
   }, [draft, selesai])
 
   // ---------- pointer ----------
-  const onWheel = (e: React.WheelEvent) => {
-    const r = wrapRef.current!.getBoundingClientRect()
-    const mx = e.clientX - r.left
-    const my = e.clientY - r.top
-    const k = Math.exp(-e.deltaY * 0.0015)
+  // Zoom & geser. Aturan yang dulu dilanggar: setiap pointerdown yang memulai geser
+  // WAJIB punya jalan berhenti (pointerup, pointercancel, lostpointercapture, atau
+  // tombol sudah tidak ditekan). Dulu klik pada sebuah ukuran menghentikan
+  // propagasi pointerup sehingga geser tidak pernah berhenti dan denah ikut
+  // menempel ke kursor sampai halaman di-refresh.
+  const ZOOM_MAKS = 32
+  const ZOOM_MIN = 0.02
+  const zoomDi = useCallback((k: number, mx?: number, my?: number) => {
+    const el = wrapRef.current
+    const cx = mx ?? (el ? el.clientWidth / 2 : 0)
+    const cy = my ?? (el ? el.clientHeight / 2 : 0)
     setView((v) => {
-      const s = Math.min(8, Math.max(0.03, v.s * k))
-      return { s, tx: mx - ((mx - v.tx) * s) / v.s, ty: my - ((my - v.ty) * s) / v.s }
+      const s = Math.min(ZOOM_MAKS, Math.max(ZOOM_MIN, v.s * k))
+      return { s, tx: cx - ((cx - v.tx) * s) / v.s, ty: cy - ((cy - v.ty) * s) / v.s }
     })
+  }, [])
+  // Roda mouse: listener asli non-pasif supaya halaman tidak ikut tergulir saat zoom.
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const roda = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      const faktor = e.ctrlKey ? 0.01 : 0.0015 // pinch trackpad datang sebagai ctrl+wheel
+      zoomDi(Math.exp(-e.deltaY * faktor), e.clientX - r.left, e.clientY - r.top)
+    }
+    el.addEventListener('wheel', roda, { passive: false })
+    return () => el.removeEventListener('wheel', roda)
+  }, [zoomDi, sheetId, tampilan])
+
+  const jariRef = useRef(new Map<number, { x: number; y: number }>())
+  const cubitRef = useRef<{ jarak: number; s: number } | null>(null)
+  const kenaMarkRef = useRef<string | null>(null)
+  const hentikanGeser = () => {
+    panRef.current = null
   }
+
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button === 1 || e.button === 2 || alat === 'pilih') {
+    jariRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (jariRef.current.size === 2) {
+      // dua jari = cubit untuk zoom; batalkan geser & titik yang sedang ditaruh
+      const [a, b] = [...jariRef.current.values()]
+      cubitRef.current = { jarak: Math.hypot(a.x - b.x, a.y - b.y), s: view.s }
+      panRef.current = null
+      return
+    }
+    const geser = e.button === 1 || e.button === 2 || alat === 'pilih'
+    if (geser) {
       panRef.current = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty }
-      ;(e.target as Element).setPointerCapture?.(e.pointerId)
+      e.currentTarget.setPointerCapture?.(e.pointerId)
     }
   }
   const onPointerMove = (e: React.PointerEvent) => {
+    if (jariRef.current.has(e.pointerId)) jariRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (cubitRef.current && jariRef.current.size === 2) {
+      const [a, b] = [...jariRef.current.values()]
+      const r = wrapRef.current!.getBoundingClientRect()
+      const k = (Math.hypot(a.x - b.x, a.y - b.y) / cubitRef.current.jarak) * (cubitRef.current.s / view.s)
+      zoomDi(k, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top)
+      return
+    }
     if (panRef.current) {
+      // pengaman: tombol sudah dilepas di luar jendela → berhenti
+      if (e.pointerType === 'mouse' && e.buttons === 0) return hentikanGeser()
       const p = panRef.current
       setView((v) => ({ ...v, tx: p.tx + e.clientX - p.x, ty: p.ty + e.clientY - p.y }))
       return
     }
     if (alat !== 'pilih') setKursor(olah(keGambar(e)))
   }
+  const bekasCubitRef = useRef(false)
+  const akhiriJari = (e: React.PointerEvent) => {
+    jariRef.current.delete(e.pointerId)
+    if (cubitRef.current) bekasCubitRef.current = true
+    if (jariRef.current.size < 2) cubitRef.current = null
+  }
   const onPointerUp = (e: React.PointerEvent) => {
+    akhiriJari(e)
+    // jari terakhir sesudah cubit tidak boleh menaruh titik
+    const dariCubit = bekasCubitRef.current
+    if (jariRef.current.size === 0) bekasCubitRef.current = false
     const p = panRef.current
-    panRef.current = null
+    hentikanGeser()
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    const kena = kenaMarkRef.current
+    kenaMarkRef.current = null
+    if (dariCubit) return
     if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 3) return
     if (e.button !== 0) return
     if (alat === 'pilih') {
-      setSelId(null)
+      setSelId(kena)
       return
     }
     const q = olah(keGambar(e))
@@ -280,6 +370,12 @@ export default function TakeoffClient({
       return
     }
     setDraft((d) => [...d, q])
+  }
+  const onPointerCancel = (e: React.PointerEvent) => {
+    akhiriJari(e)
+    if (jariRef.current.size === 0) bekasCubitRef.current = false
+    hentikanGeser()
+    kenaMarkRef.current = null
   }
   const onDouble = () => {
     if (draft.length) {
@@ -453,10 +549,10 @@ export default function TakeoffClient({
                     </button>
                   ))}
                   <div className="my-1 h-px bg-slate-900/10" />
-                  <button title="Perbesar" onClick={() => setView((v) => ({ ...v, s: Math.min(8, v.s * 1.25) }))} className="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-900/5">
+                  <button title="Perbesar" onClick={() => zoomDi(1.4)} className="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-900/5">
                     <Plus size={16} />
                   </button>
-                  <button title="Perkecil" onClick={() => setView((v) => ({ ...v, s: Math.max(0.03, v.s / 1.25) }))} className="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-900/5">
+                  <button title="Perkecil" onClick={() => zoomDi(1 / 1.4)} className="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-900/5">
                     <Minus size={16} />
                   </button>
                   <button title="Pas layar" onClick={fit} className="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-900/5">
@@ -483,11 +579,22 @@ export default function TakeoffClient({
                   )
                 })()}
 
+                {legenda.length > 0 && (
+                  <div className="absolute bottom-14 right-3 z-10 hidden sm:block">
+                    <LegendaSimbol items={legenda} />
+                  </div>
+                )}
+                {draft.length === 0 && (
+                  <span className="pointer-events-none absolute right-3 top-3 z-10 rounded-full bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-sm">
+                    {Math.round(s * 100)}%
+                  </span>
+                )}
+
                 {/* petunjuk */}
                 <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center justify-between gap-2">
                   <span className="rounded-full bg-slate-900/85 px-3.5 py-1.5 text-xs text-white backdrop-blur">
                     {alat === 'pilih'
-                      ? 'Seret untuk menggeser · roda mouse untuk zoom · klik ukuran untuk menyunting'
+                      ? 'Seret untuk menggeser · roda mouse / cubit untuk zoom · klik ukuran untuk menyunting'
                       : alat === 'kalibrasi'
                         ? 'Klik dua ujung dimensi yang diketahui panjangnya'
                         : `${TIPE_INFO[alat].bantuan} · Backspace hapus titik · Esc batal`}
@@ -505,11 +612,13 @@ export default function TakeoffClient({
                 <div
                   ref={wrapRef}
                   className={`absolute inset-0 select-none bg-[#e9eae5] ${alat === 'pilih' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'}`}
-                  onWheel={onWheel}
                   onPointerDown={onPointerDown}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerCancel}
+                  onLostPointerCapture={hentikanGeser}
                   onPointerLeave={() => setKursor(null)}
+                  style={{ touchAction: 'none' }}
                   onDoubleClick={onDouble}
                   onContextMenu={(e) => e.preventDefault()}
                 >
@@ -526,15 +635,13 @@ export default function TakeoffClient({
                         const h = ukur(m, pxPerM)
                         const pts = m.points.map((p) => `${p.x},${p.y}`).join(' ')
                         const [cx, cy] = posisiLabel(m.tipe, m.points)
-                        const pilih = (e: React.PointerEvent) => {
-                          if (alat !== 'pilih') return
-                          e.stopPropagation()
-                          setSelId(m.id)
-                        }
                         return (
                           <g
                             key={m.id}
-                            onPointerUp={pilih}
+                            // catat yang kena saat ditekan; pemilihan diputuskan pembungkus saat dilepas
+                            onPointerDown={() => {
+                              if (alat === 'pilih') kenaMarkRef.current = m.id
+                            }}
                             onDoubleClick={(e) => {
                               if (alat !== 'pilih') return
                               e.stopPropagation()
@@ -544,13 +651,30 @@ export default function TakeoffClient({
                             className={alat === 'pilih' ? 'cursor-pointer' : ''}
                           >
                             {m.tipe === 'jumlah' ? (
-                              m.points.map((p, i) => (
-                                <circle key={i} cx={p.x} cy={p.y} r={7 / s} fill={m.warna} fillOpacity={0.85} stroke="#fff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-                              ))
+                              m.points.map((p, i) => {
+                                const b = bukaan2d.get(`${m.id}:${i}`)
+                                return (
+                                  <g key={i}>
+                                    {/* area sentuh tak terlihat supaya simbol kecil tetap mudah diklik */}
+                                    <circle cx={p.x} cy={p.y} r={16 / s} fill="transparent" />
+                                    <SimbolTitik preset={m.preset} x={b?.x ?? p.x} y={b?.y ?? p.y} s={s} warna={m.warna} aktif={aktif} sudut={b?.sudut} lebarPx={b?.lebarPx} />
+                                  </g>
+                                )
+                              })
                             ) : info.poligon ? (
-                              <polygon points={pts} fill={m.warna} fillOpacity={aktif ? 0.35 : 0.18} stroke={m.warna} strokeWidth={aktif ? 4 : 2.5} vectorEffect="non-scaling-stroke" />
+                              <polygon points={pts} fill={m.warna} fillOpacity={aktif ? 0.35 : 0.18} stroke={m.warna} strokeWidth={aktif ? 4 : 2.5} strokeDasharray={m.preset?.startsWith('plafon') ? '10 6' : undefined} vectorEffect="non-scaling-stroke" />
                             ) : (
-                              <polyline points={pts} fill="none" stroke={m.warna} strokeOpacity={0.9} strokeWidth={aktif ? 7 : m.tipe === 'dinding' ? 5 : 3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                              (() => {
+                                const gg = gayaGaris(m.preset)
+                                const lebar = aktif ? gg.lebar + 3 : gg.lebar
+                                return (
+                                  <>
+                                    <polyline points={pts} fill="none" stroke="transparent" strokeWidth={18} vectorEffect="non-scaling-stroke" />
+                                    <polyline points={pts} fill="none" stroke={m.warna} strokeOpacity={0.92} strokeWidth={gg.ganda ? lebar + 3 : lebar} strokeDasharray={gg.dash} strokeLinecap={gg.dash ? 'butt' : 'round'} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                                    {gg.ganda && <polyline points={pts} fill="none" stroke="#fff" strokeOpacity={0.85} strokeWidth={Math.max(1.5, lebar - 3)} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+                                  </>
+                                )
+                              })()
                             )}
                             <text
                               x={cx}
