@@ -153,3 +153,40 @@ export function posisiBukaan2d(
   }
   return out
 }
+
+/** Ukuran atap pelana (meter) — satu rumus untuk model atap DAN talang yang menempel padanya. */
+export function ukuranAtap(titikM: Titik[], y0: number, kemiringan: number, overstek: number) {
+  const k = kotakSejajar(titikM)
+  const deg = Math.min(Math.max(kemiringan || 30, 5), 60)
+  const tan = Math.tan((deg * Math.PI) / 180)
+  const P = k.panjang + overstek * 2
+  const Lb = k.lebar + overstek * 2
+  return { k, deg, tan, P, Lb, tinggi: (Lb / 2) * tan, yb: y0 - overstek * tan }
+}
+
+/**
+ * Talang menggantung di tepi bawah (cucuran) atap pelana. Garis talang yang
+ * ditelusuri di denah biasanya mengikuti garis dinding/tepi bidang atap, bukan
+ * ujung overstek — jadi tiap titiknya dipindah ke garis cucuran sisi panjang
+ * terdekat, setinggi cucuran. Titik yang jauh dari atap mana pun (> 1,5 m)
+ * dibiarkan, dan pemanggil memakai tinggi bawaannya.
+ */
+export function tempelTalang(p: Titik, atap: ReturnType<typeof ukuranAtap>[]): { x: number; y: number; tinggi: number } | null {
+  let best: { x: number; y: number; tinggi: number; d: number } | null = null
+  for (const a of atap) {
+    const c = Math.cos(a.k.sudut)
+    const s = Math.sin(a.k.sudut)
+    const dx = p.x - a.k.pusat.x
+    const dy = p.y - a.k.pusat.y
+    const lx = dx * c + dy * s
+    const lz = -dx * s + dy * c
+    const tepiZ = a.Lb / 2
+    const d = Math.abs(Math.abs(lz) - tepiZ)
+    if (Math.abs(lx) > a.P / 2 + 1.5 || d > 1.5 + (a.Lb / 2 - a.k.lebar / 2)) continue
+    const z = Math.sign(lz || 1) * (tepiZ + 0.08)
+    const x = Math.max(-a.P / 2, Math.min(a.P / 2, lx))
+    const w = { x: a.k.pusat.x + x * c - z * s, y: a.k.pusat.y + x * s + z * c, tinggi: a.yb - 0.1, d }
+    if (!best || d < best.d) best = w
+  }
+  return best ? { x: best.x, y: best.y, tinggi: best.tinggi } : null
+}

@@ -161,6 +161,18 @@ export default function TakeoffClient({
       .filter((sh) => (sh.peran === 'atap' ? maks === Infinity : sh.lantai <= maks))
       .map((sh) => jadi(sh, gedung.get(sh.id)!.elevasi, gedung.get(sh.id)!.tinggiLantai))
   }, [mode3d, sheet, sheets, marks, gedung, sampaiLantai])
+  const ringkasElevasi = useMemo(() => {
+    const per = new Map<string, number>()
+    for (const sh of sheets) {
+      const g = gedung.get(sh.id)
+      if (!g?.ikut3d) continue
+      per.set(labelLembar(sh), g.elevasi)
+    }
+    return [...per]
+      .sort((a, b) => a[1] - b[1])
+      .map(([l, e]) => `${l} ${e >= 0 ? '+' : ''}${e.toLocaleString('id-ID', { maximumFractionDigits: 2 })} m`)
+      .join(' · ')
+  }, [sheets, gedung])
   const karpet3d: Karpet3D | null = useMemo(() => {
     if (!sheet?.px_per_m) return null
     if (mode3d === 'gedung' && !gedung.get(sheet.id)?.ikut3d) return null
@@ -504,9 +516,11 @@ export default function TakeoffClient({
 
   return (
     <div className="space-y-4">
-      {/* ---- lembar & tampilan ---- */}
-      <div className="glass flex flex-wrap items-center gap-2 rounded-[24px] p-2">
-        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto">
+      {/* ---- lembar & tampilan ----
+          Baris 1: hanya lembar (tab) + tambah lembar. Baris 2: aksi lembar di kiri, cara melihat di kanan.
+          Satu tombol oranye saja, dan hanya saat belum ada gambar — supaya mata tidak berebut. */}
+      <div className="glass rounded-[24px] p-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {sheets.map((sh) => (
             <button
               key={sh.id}
@@ -515,53 +529,83 @@ export default function TakeoffClient({
                 setDraft([])
                 setSelId(null)
               }}
-              className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition ${
-                sh.id === sheetId ? 'bg-slate-900 text-white' : 'bg-white/70 text-slate-600 hover:bg-white'
+              title={sh.px_per_m ? sh.name : `${sh.name} — belum dikalibrasi`}
+              className={`flex shrink-0 items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-sm font-medium transition ${
+                sh.id === sheetId ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
               }`}
             >
-              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${sh.id === sheetId ? 'bg-white/20' : 'bg-slate-900/[0.06]'}`}>{labelLembar(sh)}</span>
-              <span className="max-w-[160px] truncate">{sh.name}</span>
-              <span className={`h-2 w-2 rounded-full ${sh.px_per_m ? 'bg-emerald-400' : 'bg-amber-400'}`} title={sh.px_per_m ? 'Terkalibrasi' : 'Belum dikalibrasi'} />
+              <span
+                className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                  sh.id === sheetId ? 'bg-white/15' : 'bg-slate-900/[0.06]'
+                }`}
+              >
+                {labelLembar(sh)}
+              </span>
+              <span className="max-w-[200px] truncate">{sh.name}</span>
+              {!sh.px_per_m && <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />}
             </button>
           ))}
-          {sheets.length === 0 && <span className="px-3 py-2 text-sm text-slate-500">Belum ada gambar</span>}
-        </div>
-        {sheet && (
-          <button
-            onClick={() => setAturLembar(!aturLembar)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold ${aturLembar ? 'bg-slate-900 text-white' : 'bg-white/80 text-slate-700 hover:bg-white'}`}
+          <label
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ${
+              sheets.length === 0
+                ? 'bg-brand-500 text-white shadow-[var(--shadow-glow)] hover:bg-brand-600'
+                : 'border border-dashed border-slate-300 text-slate-500 hover:border-slate-400 hover:text-slate-800'
+            }`}
+            title="Unggah denah PDF/JPG/PNG — boleh beberapa sekaligus"
           >
-            <Layers size={15} /> Lantai & lembar
-          </button>
-        )}
-        {sheet && (
-          <button
-            onClick={() => setEkspor(!ekspor)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold ${ekspor ? 'bg-slate-900 text-white' : 'bg-white/80 text-slate-700 hover:bg-white'}`}
-          >
-            <Download size={15} /> Ekspor
-          </button>
-        )}
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow-glow)] hover:bg-brand-600">
-          {uploading ? <Loader2 size={15} className="animate-spin" /> : <FileUp size={15} />}
-          {uploading ?? 'Unggah denah (PDF/JPG/PNG)'}
-          <input type="file" accept="image/*,application/pdf" multiple className="hidden" disabled={!!uploading} onChange={(e) => unggah(e.target.files)} />
-        </label>
-        <div className="flex rounded-full bg-slate-900/[0.05] p-1">
-          {([
-            ['2d', '2D', PenLine],
-            ['split', '2D + 3D', Columns2],
-            ['3d', '3D', Box],
-          ] as const).map(([k, l, I]) => (
-            <button
-              key={k}
-              onClick={() => setTampilan(k)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${tampilan === k ? 'bg-white text-slate-900 shadow' : 'text-slate-500'}`}
-            >
-              <I size={13} /> {l}
-            </button>
-          ))}
+            {uploading ? <Loader2 size={14} className="animate-spin" /> : sheets.length === 0 ? <FileUp size={14} /> : <Plus size={14} />}
+            {uploading ?? (sheets.length === 0 ? 'Unggah denah (PDF/JPG/PNG)' : 'Tambah lembar')}
+            <input type="file" accept="image/*,application/pdf" multiple className="hidden" disabled={!!uploading} onChange={(e) => unggah(e.target.files)} />
+          </label>
         </div>
+
+        {sheet && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-900/[0.06] pt-2">
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                onClick={() => {
+                  setAturLembar(!aturLembar)
+                  setEkspor(false)
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  aturLembar ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <Layers size={14} /> Atur lantai
+                <span className={`rounded-full px-1.5 text-[10px] ${aturLembar ? 'bg-white/15' : 'bg-slate-900/[0.06]'}`}>{labelLembar(sheet)}</span>
+              </button>
+              <button
+                onClick={() => {
+                  setEkspor(!ekspor)
+                  setAturLembar(false)
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  ekspor ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <Download size={14} /> Ekspor PDF / JPG
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="hidden text-[11px] font-medium text-slate-400 sm:inline">Tampilan</span>
+              <div className="flex rounded-full bg-slate-900/[0.05] p-0.5">
+                {([
+                  ['2d', '2D', PenLine],
+                  ['split', '2D + 3D', Columns2],
+                  ['3d', '3D', Box],
+                ] as const).map(([k, l, I]) => (
+                  <button
+                    key={k}
+                    onClick={() => setTampilan(k)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${tampilan === k ? 'bg-white text-slate-900 shadow' : 'text-slate-500'}`}
+                  >
+                    <I size={13} /> {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {sheet && aturLembar && (
@@ -1007,14 +1051,15 @@ export default function TakeoffClient({
                   onSelect={pilih3d}
                   atap={atap3d}
                   plafon={plafon3d}
-                  kunciBingkai={`${mode3d}|${mode3d === 'lembar' ? sheet.id : ''}|${sampaiLantai ?? ''}`}
+                  kunciBingkai={`${mode3d}|${sampaiLantai ?? ''}`}
                   onApi={(a) => (api3dRef.current = a)}
                 />
-                <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-1.5">
-                  <div className="flex rounded-full bg-white/90 p-1 text-xs font-semibold shadow">
+                {/* Satu baris kontrol yang membungkus rapi — dulu dua grup absolut kiri & kanan saling menimpa di panel sempit. */}
+                <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                  <div className="flex rounded-full bg-white/95 p-0.5 shadow">
                     {(['lembar', 'gedung'] as const).map((k) => (
                       <button key={k} onClick={() => setMode3d(k)} className={`rounded-full px-3 py-1 ${mode3d === k ? 'bg-slate-900 text-white' : 'text-slate-500'}`}>
-                        {k === 'lembar' ? 'Lembar ini' : 'Gedung (semua lantai)'}
+                        {k === 'lembar' ? 'Lembar ini' : 'Gedung'}
                       </button>
                     ))}
                   </div>
@@ -1022,7 +1067,7 @@ export default function TakeoffClient({
                     <select
                       value={sampaiLantai ?? ''}
                       onChange={(e) => setSampaiLantai(e.target.value === '' ? null : Number(e.target.value))}
-                      className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold shadow"
+                      className="rounded-full bg-white/95 px-3 py-1 shadow"
                       title="Potong gedung untuk melihat lantai di bawah"
                     >
                       <option value="">Semua lantai + atap</option>
@@ -1033,30 +1078,40 @@ export default function TakeoffClient({
                       ))}
                     </select>
                   )}
-                </div>
-                <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1.5">
-                  <div className="flex rounded-full bg-white/90 p-1 text-xs font-semibold shadow">
-                    <span className="px-2 py-1 text-slate-400">Atap</span>
-                    {(['tampil', 'tembus', 'sembunyi'] as const).map((k) => (
-                      <button key={k} onClick={() => setAtap3d(k)} className={`rounded-full px-2.5 py-1 capitalize ${atap3d === k ? 'bg-slate-900 text-white' : 'text-slate-500'}`}>
-                        {k === 'tembus' ? 'tembus pandang' : k}
-                      </button>
-                    ))}
-                  </div>
-                  <button onClick={() => setPlafon3d(!plafon3d)} className={`rounded-full px-3 py-1.5 text-xs font-semibold shadow ${plafon3d ? 'bg-slate-900 text-white' : 'bg-white/90 text-slate-500'}`}>
-                    Plafon {plafon3d ? 'tampil' : 'sembunyi'}
+                  <span className="flex-1" />
+                  <label className="inline-flex items-center gap-1 rounded-full bg-white/95 py-1 pl-3 pr-1 shadow">
+                    <span className="text-slate-400">Atap</span>
+                    <select value={atap3d} onChange={(e) => setAtap3d(e.target.value as ModeAtap)} className="bg-transparent pr-1 outline-none">
+                      <option value="tampil">tampil</option>
+                      <option value="tembus">tembus pandang</option>
+                      <option value="sembunyi">sembunyi</option>
+                    </select>
+                  </label>
+                  <button
+                    onClick={() => setPlafon3d(!plafon3d)}
+                    className={`rounded-full px-3 py-1 shadow ${plafon3d ? 'bg-slate-900 text-white' : 'bg-white/95 text-slate-500'}`}
+                    title={plafon3d ? 'Sembunyikan plafon' : 'Tampilkan plafon'}
+                  >
+                    Plafon
                   </button>
-                  <button onClick={() => api3dRef.current?.pas()} className="rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-600 shadow">
-                    Pas layar
+                  <button onClick={() => api3dRef.current?.pas()} className="rounded-full bg-white/95 p-1.5 text-slate-600 shadow" title="Pas layar">
+                    <Maximize size={13} />
                   </button>
                 </div>
+                <span className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-slate-600 shadow">
+                  {mode3d === 'lembar' && sheet.peran === 'atap'
+                    ? `Atap · di +${(gedung.get(sheet.id)?.elevasi ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })} m (puncak gedung)`
+                    : mode3d === 'lembar'
+                    ? `${labelLembar(sheet)} · tinggi lantai ${(gedung.get(sheet.id)?.tinggiLantai ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })} m`
+                    : ringkasElevasi}
+                </span>
                 {mode3d === 'lembar' && sheet.peran === 'atap' && (
-                  <span className="absolute left-3 top-14 z-10 rounded-full bg-amber-50 px-3 py-1 text-[11px] text-amber-800 shadow">
+                  <span className="absolute left-3 top-[3.25rem] z-10 rounded-full bg-amber-50 px-3 py-1 text-[11px] text-amber-800 shadow">
                     Lembar atap — buka “Gedung” untuk melihatnya di atas lantai teratas.
                   </span>
                 )}
                 <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-slate-900/85 px-3.5 py-1.5 text-xs text-white">
-                  Putar: seret · Geser: klik kanan · Zoom: roda mouse · Klik objek untuk memilih
+                  Seret: putar · klik kanan: geser · roda: zoom
                 </span>
               </div>
             )}

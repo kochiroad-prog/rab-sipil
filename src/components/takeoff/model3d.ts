@@ -12,7 +12,7 @@
  */
 import type * as THREEType from 'three'
 import { PRESET_BY_KEY, paramEfektif, type MarkPustaka } from '@/lib/takeoff-pustaka'
-import { kotakSejajar, potongDinding, tempelKeDinding, ukuranBukaan, type Bukaan, type GarisDinding } from '@/lib/takeoff-bukaan'
+import { kotakSejajar, potongDinding, tempelKeDinding, tempelTalang, ukuranAtap, ukuranBukaan, type Bukaan, type GarisDinding } from '@/lib/takeoff-bukaan'
 
 type T = typeof THREEType
 export type Mark3D = MarkPustaka & { warna: string }
@@ -250,6 +250,14 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
     return { x: q.x + nx * sisi * geser, z: q.z + ny * sisi * geser, rotY: -t.sudut + (sisi > 0 ? 0 : Math.PI) }
   }
 
+  // atap pelana di lembar ini — talang menempel ke cucurannya
+  const daftarAtap = marks
+    .filter((m) => m.tipe === 'luas' && m.preset === 'atap_genteng' && m.points.length >= 3)
+    .map((m) => {
+      const pa = paramEfektif(m, PRESET_BY_KEY.get('atap_genteng')!)
+      return ukuranAtap(m.points.map((q) => ({ x: q.x / pxPerM, y: q.y / pxPerM })), Hc, pa.kemiringan ?? 30, pa.overstek ?? 0.6)
+    })
+
   // garis pagar — pintu pagar berputar mengikuti garis pagar terdekat
   const garisPagar: GarisDinding[] = marks
     .filter((m) => m.tipe === 'panjang' && (m.preset ?? '').startsWith('pagar'))
@@ -423,10 +431,18 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
                 : kunci === 'talang'
                   ? { r: 0.07, y: Hc + 0.05, b: bahan.seng }
                   : { r: 0.04, y: 0.06, b: new THREE.MeshStandardMaterial({ color: m.warna }) }
+        let titik3 = pts.map((q) => new THREE.Vector3(q.x, gaya.y, q.z))
+        if (kunci === 'talang' && daftarAtap.length) {
+          titik3 = pts.map((q) => {
+            const t = tempelTalang({ x: q.x, y: q.z }, daftarAtap)
+            return t ? new THREE.Vector3(t.x, t.tinggi, t.y) : new THREE.Vector3(q.x, gaya.y, q.z)
+          })
+          titik3 = titik3.filter((v, i) => i === 0 || v.distanceTo(titik3[i - 1]) > 0.02)
+        }
         const path = new THREE.CurvePath<THREEType.Vector3>()
-        for (let i = 1; i < pts.length; i++)
-          path.add(new THREE.LineCurve3(new THREE.Vector3(pts[i - 1].x, gaya.y, pts[i - 1].z), new THREE.Vector3(pts[i].x, gaya.y, pts[i].z)))
-        const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(2, pts.length * 6), gaya.r, 10, false), gaya.b)
+        for (let i = 1; i < titik3.length; i++) path.add(new THREE.LineCurve3(titik3[i - 1], titik3[i]))
+        if (titik3.length < 2) continue
+        const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(2, titik3.length * 6), gaya.r, 10, false), gaya.b)
         mesh.castShadow = true
         g.add(mesh)
       }
@@ -687,13 +703,12 @@ function atapPelana(
   kemiringan: number,
   overstek: number,
 ) {
-  const k = kotakSejajar(titik.map((p) => ({ x: p.x / pxPerM, y: p.y / pxPerM })))
-  const P = k.panjang + overstek * 2
-  const Lb = k.lebar + overstek * 2
-  const deg = Math.min(Math.max(kemiringan, 5), 60)
-  const tinggi = (Lb / 2) * Math.tan((deg * Math.PI) / 180)
-  const turun = overstek * Math.tan((deg * Math.PI) / 180)
-  const yb = y0 - turun
+  const { k, P, Lb, deg, tinggi, yb } = ukuranAtap(
+    titik.map((p) => ({ x: p.x / pxPerM, y: p.y / pxPerM })),
+    y0,
+    kemiringan,
+    overstek,
+  )
   const x0 = -P / 2
   const x1 = P / 2
   const z0 = -Lb / 2

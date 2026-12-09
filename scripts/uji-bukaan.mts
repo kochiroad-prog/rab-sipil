@@ -1,5 +1,5 @@
 /** Bukaan dinding & atap untuk 3D take-off. npx tsx scripts/uji-bukaan.mts */
-import { kotakSejajar, potongDinding, tempelKeDinding, ukuranBukaan } from '../src/lib/takeoff-bukaan.ts'
+import { kotakSejajar, potongDinding, tempelKeDinding, tempelTalang, ukuranAtap, ukuranBukaan } from '../src/lib/takeoff-bukaan.ts'
 let gagal = 0
 const cek = (n: string, ok: boolean, i?: unknown) => { if (ok) console.log('  ✓', n); else { gagal++; console.log('  ✗', n, i ?? '') } }
 const dekat = (a: number, b: number) => Math.abs(a - b) < 1e-6
@@ -30,5 +30,13 @@ const k = kotakSejajar([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 6 }, { x: 0
 cek('kotak atap 10×6, pusat (5,3)', dekat(k.panjang, 10) && dekat(k.lebar, 6) && dekat(k.pusat.x, 5) && dekat(k.pusat.y, 3))
 const kr = kotakSejajar([{ x: 0, y: 0 }, { x: 0, y: 12 }, { x: 5, y: 12 }, { x: 5, y: 0 }])
 cek('bidang memanjang vertikal: bubungan ikut sisi terpanjang', dekat(kr.panjang, 12) && dekat(kr.lebar, 5))
+// talang di cucuran atap 12×9, overstek 0,6, 30°, dinding 3,5
+const atap = ukuranAtap([{ x: 0, y: 0 }, { x: 12, y: 0 }, { x: 12, y: 9 }, { x: 0, y: 9 }], 3.5, 30, 0.6)
+const tl = tempelTalang({ x: 6, y: 9 }, [atap])!
+cek('talang di garis dinding pindah ke ujung overstek (y = 9,68)', dekat(tl.y, 9 + 0.6 + 0.08) && dekat(tl.x, 6))
+cek('tinggi talang = cucuran − 0,1', dekat(tl.tinggi, 3.5 - 0.6 * Math.tan(Math.PI / 6) - 0.1))
+cek('talang sisi utara ke utara', dekat(tempelTalang({ x: 3, y: 0.2 }, [atap])!.y, -0.68))
+cek('talang jauh dari atap dibiarkan', tempelTalang({ x: 6, y: 20 }, [atap]) === null)
+cek('ujung talang tidak melewati ujung atap', tempelTalang({ x: 13, y: 9 }, [atap])!.x <= 12.6 + 1e-9)
 console.log(gagal ? `\n${gagal} GAGAL` : '\nSemua lolos')
 process.exit(gagal ? 1 : 0)
