@@ -33,8 +33,48 @@ export type Project = {
   ppn_percent: number
   overhead_percent: number
   tahun_anggaran: number | null
+  // Mesin harga (0024)
+  markup_material: number
+  markup_upah: number
+  markup_alat: number
+  markup_lainnya: number
+  fee_material_klien_pct: number
+  overhead_kantor_pct: number
+  contingency_pct: number
+  margin_floor_pct: number
+  target_margin_pct: number
+  risiko: Record<string, number>
   created_at: string
   updated_at: string
+}
+
+export type ProjectCostExtra = {
+  id: string
+  project_id: string
+  kategori: 'pengawasan' | 'gambar_kerja' | 'perijinan' | 'sewa_alat' | 'lainnya'
+  name: string
+  qty: number
+  unit: string
+  unit_cost: number
+  markup_pct: number
+  notes: string | null
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+export type NegotiationNote = {
+  id: string
+  project_id: string
+  tanggal: string
+  permintaan_klien: string
+  tekanan: 'rendah' | 'sedang' | 'tinggi'
+  opsi_ditawarkan: string | null
+  hasil: string | null
+  harga_sebelum: number | null
+  harga_sesudah: number | null
+  margin_sesudah_pct: number | null
+  created_at: string
 }
 
 export type RabItem = {
@@ -49,6 +89,7 @@ export type RabItem = {
   tkdn_percent: number
   sort_order: number
   notes: string | null
+  material_klien: boolean
   created_at: string
   updated_at: string
 }

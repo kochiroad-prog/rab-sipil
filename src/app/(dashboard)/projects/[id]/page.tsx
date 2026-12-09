@@ -10,6 +10,9 @@ import RabItemsTable from '@/components/RabItemsTable'
 import type { AhspOption } from '@/components/AhspCombobox'
 import { fetchAllRows } from '@/lib/supabase-paginate'
 import { deleteProject } from '../actions'
+import { ArrowUpRight, Calculator } from 'lucide-react'
+import { muatDataHarga } from '@/lib/mesin-harga-data'
+import { hitungHarga } from '@/lib/mesin-harga'
 
 export default async function ProjectDetailPage({
   params,
@@ -56,6 +59,18 @@ export default async function ProjectDetailPage({
   }))
 
   const rabItems = items ?? []
+
+  const dataHarga = await muatDataHarga(supabase, id)
+  const harga = dataHarga ? hitungHarga(dataHarga.baris, dataHarga.extras, dataHarga.set) : null
+  const rp = (n: number) =>
+    new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Math.round(n))
+  const statusHarga = harga
+    ? {
+        aman: { t: 'Margin aman', c: 'bg-emerald-50 text-emerald-700' },
+        di_bawah_target: { t: 'Di bawah target', c: 'bg-amber-50 text-amber-700' },
+        di_bawah_batas: { t: 'Di bawah batas bawah', c: 'bg-red-50 text-red-700' },
+      }[harga.status]
+    : null
 
   return (
     <div className="space-y-8">
@@ -117,6 +132,35 @@ export default async function ProjectDetailPage({
           </form>
         </div>
       </div>
+
+      {harga && statusHarga && (
+        <Link
+          href={`/projects/${project.id}/harga`}
+          className="group flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[28px] bg-slate-900 p-5 text-white shadow-[0_24px_50px_-28px_rgba(20,20,18,0.8)] transition hover:-translate-y-0.5"
+        >
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-500 shadow-[var(--shadow-glow)]">
+            <Calculator size={19} />
+          </span>
+          <div>
+            <p className="text-xs text-white/60">Harga jual sebelum PPN</p>
+            <p className="text-xl font-semibold">{rp(harga.harga_jual)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-white/60">HPP + overhead</p>
+            <p className="text-xl font-semibold">{rp(harga.total_biaya)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-white/60">Margin bersih</p>
+            <p className="text-xl font-semibold">
+              {harga.margin_pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%
+            </p>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusHarga.c}`}>{statusHarga.t}</span>
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-900">
+            Atur Harga &amp; Margin <ArrowUpRight size={15} />
+          </span>
+        </Link>
+      )}
 
       <ProjectSettings
         projectId={project.id}

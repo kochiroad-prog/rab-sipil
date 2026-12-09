@@ -2,7 +2,10 @@ import { Fragment } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import type { CompanyProfile, Project, Quotation, RabItem } from '@/types/database'
+import type { CompanyProfile, Quotation } from '@/types/database'
+import { ShieldAlert } from 'lucide-react'
+import { muatDataHarga } from '@/lib/mesin-harga-data'
+import { hitungHarga, type BarisPenawaran } from '@/lib/mesin-harga'
 import PrintButton from '@/components/PrintButton'
 import QuotationStatusSelect from '@/components/QuotationStatusSelect'
 
@@ -23,8 +26,9 @@ export default async function QuotationDetailPage({
   const { id, quotationId } = await params
   const supabase = await createClient()
 
-  const { data: project } = await supabase.from('projects').select('*').eq('id', id).single<Project>()
-  if (!project) notFound()
+  const dataHarga = await muatDataHarga(supabase, id)
+  if (!dataHarga) notFound()
+  const project = dataHarga.project
 
   const { data: quotation } = await supabase
     .from('quotations')
@@ -33,14 +37,11 @@ export default async function QuotationDetailPage({
     .single<Quotation>()
   if (!quotation) notFound()
 
-  const { data: itemsRaw } = await supabase
-    .from('rab_items')
-    .select('*')
-    .eq('project_id', id)
-    .order('sort_order', { ascending: true })
-    .order('created_at', { ascending: true })
-    .returns<RabItem[]>()
-  const items = itemsRaw ?? []
+  // Semua angka penawaran dari mesin harga — sumber yang sama dengan halaman Harga & Margin.
+  const harga = hitungHarga(dataHarga.baris, dataHarga.extras, dataHarga.set, {
+    diskon_pct: Number(quotation.discount_percent) || 0,
+  })
+  const items = harga.baris
 
   const {
     data: { user },
@@ -51,18 +52,17 @@ export default async function QuotationDetailPage({
     .eq('owner_id', user?.id ?? '')
     .maybeSingle<CompanyProfile>()
 
-  const grouped = new Map<string, RabItem[]>()
+  const grouped = new Map<string, BarisPenawaran[]>()
   for (const it of items) {
-    const key = it.section?.trim() || 'Lainnya'
-    if (!grouped.has(key)) grouped.set(key, [])
-    grouped.get(key)!.push(it)
+    if (!grouped.has(it.section)) grouped.set(it.section, [])
+    grouped.get(it.section)!.push(it)
   }
 
-  const subtotal = items.reduce((sum, it) => sum + it.volume * it.unit_price, 0)
-  const discount = (subtotal * (quotation.discount_percent || 0)) / 100
-  const dpp = subtotal - discount
-  const ppn = (dpp * project.ppn_percent) / 100
-  const total = dpp + ppn
+  const subtotal = harga.harga_jual
+  const discount = harga.diskon
+  const ppn = harga.ppn
+  const total = harga.total_dengan_ppn
+  const diBawahBatas = harga.status === 'di_bawah_batas'
 
   const defaultGreeting = `Dengan hormat,\n\nSehubungan dengan permintaan penawaran untuk pekerjaan "${project.name}", bersama ini kami sampaikan Surat Penawaran Harga sebagai berikut.`
   const defaultClosing = `Demikian penawaran ini kami sampaikan. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.`
@@ -75,9 +75,26 @@ export default async function QuotationDetailPage({
         </Link>
         <div className="flex items-center gap-2">
           <QuotationStatusSelect quotationId={quotation.id} projectId={id} status={quotation.status} />
-          <PrintButton label="Cetak / Simpan PDF" />
+          {!diBawahBatas && <PrintButton label="Cetak / Simpan PDF" />}
         </div>
       </div>
+
+      {diBawahBatas && (
+        <div className="print:hidden mx-auto flex max-w-3xl items-start gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-800">
+          <ShieldAlert size={20} className="mt-0.5 shrink-0" />
+          <div>
+            <p className="font-semibold">Penawaran ini menembus batas bawah margin.</p>
+            <p className="mt-0.5">
+              Margin {harga.margin_pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% di bawah batas{' '}
+              {dataHarga.set.margin_floor_pct}%. Kurangi diskon atau kurangi lingkup di{' '}
+              <Link href={`/projects/${id}/harga`} className="font-semibold underline">
+                Harga &amp; Margin
+              </Link>{' '}
+              sebelum dicetak.
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-8 text-sm leading-relaxed text-slate-800 print:border-0 print:p-0 print:shadow-none">
         <div className="flex items-start justify-between border-b border-slate-300 pb-4">
@@ -126,20 +143,23 @@ export default async function QuotationDetailPage({
                   <td colSpan={6} className="pt-3 pb-1 font-medium text-slate-800">{section}</td>
                 </tr>
                 {secItems.map((it, idx) => (
-                  <tr key={it.id} className="border-b border-slate-100">
+                  <tr key={it.ref} className="border-b border-slate-100">
                     <td className="py-1 pr-2 align-top text-slate-500">{idx + 1}</td>
-                    <td className="py-1 pr-2 align-top">{it.name}</td>
+                    <td className="py-1 pr-2 align-top">
+                      {it.name}
+                      {it.material_klien && <span className="block text-[10px] italic text-slate-500">material disediakan pemilik</span>}
+                    </td>
                     <td className="py-1 pr-2 text-right align-top">{it.volume.toLocaleString('id-ID')}</td>
                     <td className="py-1 pr-2 align-top">{it.unit}</td>
-                    <td className="py-1 pr-2 text-right align-top">{formatRupiah(it.unit_price)}</td>
-                    <td className="py-1 text-right align-top">{formatRupiah(it.volume * it.unit_price)}</td>
+                    <td className="py-1 pr-2 text-right align-top">{formatRupiah(it.harga_satuan)}</td>
+                    <td className="py-1 text-right align-top">{formatRupiah(it.jumlah)}</td>
                   </tr>
                 ))}
               </Fragment>
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-4 text-center text-slate-400">Belum ada item RAB pada proyek ini.</td>
+                <td colSpan={6} className="py-4 text-center text-slate-400">Belum ada item pada proyek ini.</td>
               </tr>
             )}
           </tbody>

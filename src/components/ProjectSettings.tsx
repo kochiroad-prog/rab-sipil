@@ -24,7 +24,7 @@ export default function ProjectSettings({
         className="flex w-full items-center justify-between text-sm font-medium text-slate-900"
       >
         <span>
-          Pengaturan Proyek — PPN {ppnPercent}% · Overhead &amp; Profit {overheadPercent}%
+          Pengaturan Proyek — PPN {ppnPercent}% · OH&amp;P standar AHSP {overheadPercent}%
           {tahunAnggaran ? ` · TA ${tahunAnggaran}` : ''}
         </span>
         <span className="text-slate-400">{open ? '▲' : '▼'}</span>
@@ -43,7 +43,7 @@ export default function ProjectSettings({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Overhead &amp; Profit (%)</label>
+            <label className="block text-xs font-medium text-slate-600">OH&amp;P standar AHSP (%) — lembar analisa</label>
             <input
               name="overhead_percent"
               type="number"
