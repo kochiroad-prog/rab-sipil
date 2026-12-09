@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { Mark3D } from './model3d'
 
 /**
@@ -15,7 +15,10 @@ export default function Takeoff3D({
   height,
   selectedId,
   onSelect,
+  lapisan,
 }: {
+  /** Kelompok yang disembunyikan (mis. atap/plafon) supaya bagian dalam terlihat. */
+  lapisan?: { atap: boolean; plafon: boolean }
   marks: Mark3D[]
   pxPerM: number | null
   imageUrl: string
@@ -28,7 +31,7 @@ export default function Takeoff3D({
   const apiRef = useRef<{ rebuild: (marks: Mark3D[], sel: string | null) => void } | null>(null)
   const onSelectRef = useRef(onSelect)
   // nilai terbaru untuk build awal setelah renderer siap
-  const marksRef = useRef(marks)
+  const marksRef = useRef(marks.filter((m) => m.preset !== 'atap_genteng'))
   const selRef = useRef(selectedId)
   useEffect(() => {
     onSelectRef.current = onSelect
@@ -185,11 +188,21 @@ export default function Takeoff3D({
     }
   }, [pxPerM, imageUrl, width, height])
 
+  const tampil = useMemo(
+    () =>
+      marks.filter((m) => {
+        const k = m.preset ?? ''
+        if (lapisan && !lapisan.atap && (k === 'atap_genteng' || k === 'kanopi' || k === 'talang')) return false
+        if (lapisan && !lapisan.plafon && k.startsWith('plafon')) return false
+        return true
+      }),
+    [marks, lapisan],
+  )
   useEffect(() => {
-    marksRef.current = marks
+    marksRef.current = tampil
     selRef.current = selectedId
-    apiRef.current?.rebuild(marks, selectedId)
-  }, [marks, selectedId])
+    apiRef.current?.rebuild(tampil, selectedId)
+  }, [tampil, selectedId])
 
   if (!pxPerM) {
     return (

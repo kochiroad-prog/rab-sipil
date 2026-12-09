@@ -6,7 +6,7 @@
  * = setengah lingkaran berkaki, pintu = daun + busur bukaan, dst.) supaya estimator
  * langsung tahu titik apa yang ada di gambar. Ukuran tetap di layar (dibagi skala).
  */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 type Props = { preset: string | null | undefined; x: number; y: number; s: number; warna: string; aktif?: boolean; sudut?: number; lebarPx?: number }
 
@@ -198,10 +198,24 @@ export function gayaGaris(preset: string | null | undefined): { dash?: string; l
 
 /** Legenda kecil simbol yang dipakai di lembar ini. */
 export function LegendaSimbol({ items }: { items: { preset: string; label: string; warna: string }[] }) {
+  const [buka, setBuka] = useState(false)
   if (!items.length) return null
+  if (!buka)
+    return (
+      <button onClick={() => setBuka(true)} className="flex items-center gap-1 rounded-full bg-white/92 px-3 py-1.5 text-[11px] font-semibold text-slate-600 shadow-lg">
+        {items.slice(0, 4).map((it) => (
+          <svg key={it.preset} width={18} height={18} viewBox="-13 -13 26 26">
+            <SimbolTitik preset={it.preset} x={0} y={0} s={1} warna={it.warna} />
+          </svg>
+        ))}
+        <span className="ml-1">Legenda</span>
+      </button>
+    )
   return (
     <div className="pointer-events-auto max-h-56 overflow-y-auto rounded-2xl bg-white/92 p-2.5 text-[11px] text-slate-700 shadow-lg backdrop-blur">
-      <p className="mb-1 font-semibold text-slate-500">Legenda</p>
+      <button onClick={() => setBuka(false)} className="mb-1 flex w-full justify-between font-semibold text-slate-500">
+        Legenda <span aria-hidden>×</span>
+      </button>
       {items.map((it) => (
         <div key={it.preset} className="flex items-center gap-2 py-0.5">
           <svg width={26} height={26} viewBox="-13 -13 26 26">

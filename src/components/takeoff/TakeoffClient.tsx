@@ -107,6 +107,8 @@ export default function TakeoffClient({
   const [presetAktif, setPresetAktif] = useState<string | null>(null)
   const [pustakaBuka, setPustakaBuka] = useState(false)
   const [kartuId, setKartuId] = useState<string | null>(null)
+  // atap & plafon menutupi isi bangunan — mulai tersembunyi, bisa dinyalakan
+  const [lapisan3d, setLapisan3d] = useState({ atap: false, plafon: false })
   const [pending, start] = useTransition()
   const wrapRef = useRef<HTMLDivElement>(null)
   const panRef = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null)
@@ -749,7 +751,19 @@ export default function TakeoffClient({
                   height={sheet.height}
                   selectedId={selId}
                   onSelect={setSelId}
+                  lapisan={lapisan3d}
                 />
+                <div className="absolute right-3 top-3 z-10 flex gap-1 rounded-full bg-white/90 p-1 text-xs font-semibold shadow">
+                  {(['atap', 'plafon'] as const).map((k) => (
+                    <button
+                      key={k}
+                      onClick={() => setLapisan3d((l) => ({ ...l, [k]: !l[k] }))}
+                      className={`rounded-full px-3 py-1 ${lapisan3d[k] ? 'bg-slate-900 text-white' : 'text-slate-500'}`}
+                    >
+                      {k === 'atap' ? 'Atap' : 'Plafon'} {lapisan3d[k] ? 'tampil' : 'disembunyikan'}
+                    </button>
+                  ))}
+                </div>
                 <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-slate-900/85 px-3.5 py-1.5 text-xs text-white">
                   Putar: seret · Geser: klik kanan · Zoom: roda mouse · Klik objek untuk memilih
                 </span>
