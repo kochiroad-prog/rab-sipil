@@ -71,7 +71,9 @@ export default function BuatPOPanel({
                         checked={checked}
                         onChange={(e) => setSelected((prev) => ({ ...prev, [rowKey]: e.target.checked }))}
                       />
-                      {r.materialName} <span className="text-xs text-slate-400">({r.purchaseQty} {r.purchaseUnit})</span>
+                      {r.materialName}
+                      {(r.merk || r.spesifikasi) && <span className="ml-1 text-xs text-brand-700">{[r.merk, r.spesifikasi].filter(Boolean).join(' · ')}</span>}{' '}
+                      <span className="text-xs text-slate-400">({r.purchaseQty} {r.purchaseUnit})</span>
                     </span>
                     <span className="text-slate-600">{formatRupiah(r.subtotal)}</span>
                   </label>
@@ -106,7 +108,7 @@ export default function BuatPOPanel({
                 value={JSON.stringify(
                   checkedRows.map((r) => ({
                     materialId: r.matchedId,
-                    materialName: r.materialName,
+                    materialName: r.merk || r.spesifikasi ? `${r.materialName} — ${[r.merk, r.spesifikasi].filter(Boolean).join(' ')}` : r.materialName,
                     qty: r.purchaseQty,
                     unit: r.purchaseUnit,
                     unitPrice: r.unitPrice,

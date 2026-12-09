@@ -57,8 +57,8 @@ export async function muatAntreanBayar(supabase: SupabaseClient) {
 
   const supplierIds = [...new Set((pos ?? []).map((p) => p.supplier_id).filter(Boolean))] as string[]
   const { data: sups } = supplierIds.length
-    ? await supabase.from('suppliers').select('id, phone').in('id', supplierIds)
-    : { data: [] as { id: string; phone: string | null }[] }
+    ? await supabase.from('suppliers').select('id, phone, bank_name, account_number, account_name').in('id', supplierIds)
+    : { data: [] as { id: string; phone: string | null; bank_name: string | null; account_number: string | null; account_name: string | null }[] }
   const sup = new Map((sups ?? []).map((s) => [s.id, s]))
 
   const item: ItemBayar[] = []
@@ -75,7 +75,10 @@ export async function muatAntreanBayar(supabase: SupabaseClient) {
       projectId: p.project_id,
       amount: Number(p.invoice_amount ?? p.total_amount),
       kunci,
-      rekening: null,
+      rekening: (() => {
+        const s = p.supplier_id ? sup.get(p.supplier_id) : undefined
+        return s?.account_number ? `${s.bank_name ?? ''} ${s.account_number} a.n. ${s.account_name ?? ''}`.trim() : null
+      })(),
       telepon: p.supplier_id ? (sup.get(p.supplier_id)?.phone ?? null) : null,
       supplier: p.supplier_name ?? 'Tanpa supplier',
       status: p.status,

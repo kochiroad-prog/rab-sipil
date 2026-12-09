@@ -31,7 +31,7 @@ export default async function AhspItemDetailPage({
     .returns<AhspComponent[]>()
 
   const materials = await fetchAllRows<Material>((from, to) =>
-    supabase.from('materials').select('*').order('name').range(from, to).returns<Material[]>(),
+    supabase.from('materials_v').select('*').eq('disembunyikan', false).order('name').range(from, to).returns<Material[]>(),
   )
 
   const list = components ?? []

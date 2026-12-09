@@ -72,7 +72,9 @@ export default function MesinHargaClient({
   risiko,
   notes,
   peralatan = [],
+  rincianMaterial,
 }: {
+  rincianMaterial?: React.ReactNode
   peralatan?: { id: string; name: string; tarif: number; kondisi: string }[]
   projectId: string
   baris: BarisRabInput[]
@@ -153,6 +155,8 @@ export default function MesinHargaClient({
       <Ringkasan hasil={hasil} set={set} />
 
       <KartuKomponen hasil={hasil} set={set} />
+
+      {rincianMaterial}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
         <Panel

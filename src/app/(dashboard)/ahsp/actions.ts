@@ -54,7 +54,7 @@ export async function addAhspComponent(formData: FormData) {
 
   if (material_id) {
     const { data: mat } = await supabase
-      .from('materials')
+      .from('materials_v')
       .select('name, unit, price, tkdn_percent')
       .eq('id', material_id)
       .single()

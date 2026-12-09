@@ -1,3 +1,4 @@
+import { terapkanSpekKeBelanja } from '@/lib/rincian-material'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -63,24 +64,36 @@ export default async function PurchasingPage({
     }
   }
 
-  type MaterialWithSupplier = Material & { suppliers: { id: string; name: string } | null }
-  const materials = await fetchAllRows<MaterialWithSupplier>((from, to) =>
-    supabase
-      .from('materials')
-      .select('*, suppliers(id, name)')
-      .range(from, to)
-      .returns<MaterialWithSupplier[]>(),
+  const materials = await fetchAllRows<Material>((from, to) =>
+    supabase.from('materials_v').select('*').range(from, to).returns<Material[]>(),
   )
 
   const { data: daftarSupplier } = await supabase.from('suppliers').select('id, name').order('name')
+  const namaSupplier = new Map((daftarSupplier ?? []).map((s) => [s.id, s.name]))
   const supplierByMaterialId: Record<string, { id: string | null; name: string }> = {}
   for (const m of materials) {
-    if (m.suppliers) supplierByMaterialId[m.id] = { id: m.suppliers.id, name: m.suppliers.name }
+    if (m.supplier_id && namaSupplier.has(m.supplier_id))
+      supplierByMaterialId[m.id] = { id: m.supplier_id, name: namaSupplier.get(m.supplier_id)! }
   }
+
+  // Spesifikasi proyek (merk/tipe/harga) dari Harga & Margin › Rincian material.
+  const { data: spekRaw } = await supabase
+    .from('project_material_specs')
+    .select('kunci, harga, merk, spesifikasi, material_id, supplier_id, catatan')
+    .eq('project_id', id)
+  const spek = (spekRaw ?? []).map((s) => ({ ...s, harga: s.harga === null ? null : Number(s.harga) }))
 
   // Material yang dibelanjakan sendiri oleh klien (diatur di Harga & Margin) TIDAK ikut dibeli.
   const barisKlien = (rabItems ?? []).filter((r) => r.material_klien)
-  const rows = aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien), componentsByAhspItem, materials)
+  const rows = terapkanSpekKeBelanja(
+    aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien), componentsByAhspItem, materials),
+    spek,
+  )
+  for (const r of rows) {
+    const s = spek.find((x) => x.kunci === r.kunciSpek)
+    if (s?.supplier_id && r.matchedId && namaSupplier.has(s.supplier_id))
+      supplierByMaterialId[r.matchedId] = { id: s.supplier_id, name: namaSupplier.get(s.supplier_id)! }
+  }
   const unmatchedCount = rows.filter((r) => !r.matched).length
 
   const { data: posRaw } = await supabase

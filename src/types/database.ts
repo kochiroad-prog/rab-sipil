@@ -126,6 +126,12 @@ export type Material = {
   tkdn_percent: number
   supplier_id: string | null
   image_url: string | null
+  purchase_url?: string | null
+  thickness_mm?: number | null
+  minimum_stock?: number
+  /** Hanya ada saat dibaca dari view materials_v. */
+  disesuaikan?: boolean
+  disembunyikan?: boolean
   created_at: string
   updated_at: string
 }
@@ -138,6 +144,15 @@ export type Supplier = {
   phone: string | null
   maps_link: string | null
   notes: string | null
+  email: string | null
+  address: string | null
+  supplier_type: string | null
+  category: 'material' | 'operasional'
+  channel: 'online' | 'offline' | null
+  store_link: string | null
+  bank_name: string | null
+  account_name: string | null
+  account_number: string | null
   created_at: string
   updated_at: string
 }

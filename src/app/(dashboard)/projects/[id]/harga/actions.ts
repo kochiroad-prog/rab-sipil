@@ -167,3 +167,93 @@ export async function catatNegosiasi(
   segarkan(projectId)
   return { ok: true }
 }
+
+// ------------------------------------------------------------------
+// Spesifikasi material per proyek (merk, tipe, harga yang dipakai)
+// ------------------------------------------------------------------
+
+export type IsiSpekMaterial = {
+  kunci: string
+  nama_komponen: string
+  satuan: string | null
+  material_id: string | null
+  merk: string | null
+  spesifikasi: string | null
+  harga: number | null
+  supplier_id: string | null
+  catatan: string | null
+}
+
+const teks = (v: unknown) => {
+  const s = String(v ?? '').trim()
+  return s ? s.slice(0, 500) : null
+}
+
+export async function simpanSpekMaterial(projectId: string, isi: IsiSpekMaterial): Promise<Hasil> {
+  const supabase = await createClient()
+  if (!isi.kunci || !isi.nama_komponen) return { ok: false, error: 'Material tidak dikenali' }
+  let harga: number | null = null
+  if (isi.harga !== null && isi.harga !== undefined && String(isi.harga) !== '') {
+    const h = Number(isi.harga)
+    if (!Number.isFinite(h) || h < 0) return { ok: false, error: 'Harga tidak valid' }
+    harga = Math.round(h * 100) / 100
+  }
+  const { error } = await supabase.from('project_material_specs').upsert(
+    {
+      project_id: projectId,
+      kunci: isi.kunci,
+      nama_komponen: isi.nama_komponen,
+      satuan: teks(isi.satuan),
+      material_id: isi.material_id || null,
+      merk: teks(isi.merk),
+      spesifikasi: teks(isi.spesifikasi),
+      harga,
+      supplier_id: isi.supplier_id || null,
+      catatan: teks(isi.catatan),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'project_id,kunci' },
+  )
+  if (error) return { ok: false, error: error.message }
+  segarkan(projectId)
+  revalidatePath(`/projects/${projectId}/purchasing`)
+  return { ok: true }
+}
+
+export async function hapusSpekMaterial(projectId: string, kunci: string): Promise<Hasil> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('project_material_specs').delete().eq('project_id', projectId).eq('kunci', kunci)
+  if (error) return { ok: false, error: error.message }
+  segarkan(projectId)
+  revalidatePath(`/projects/${projectId}/purchasing`)
+  return { ok: true }
+}
+
+export type MaterialPilihan = {
+  id: string
+  name: string
+  unit: string
+  price: number
+  brand: string | null
+  specification: string | null
+  supplier_id: string | null
+}
+
+/** Cari material dari database (bawaan + penyesuaian milik user) untuk dijadikan referensi. */
+export async function cariMaterialReferensi(q: string, satuan?: string | null): Promise<MaterialPilihan[]> {
+  const supabase = await createClient()
+  const kata = q.trim().replace(/[%,()]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 4)
+  let query = supabase
+    .from('materials_v')
+    .select('id, name, unit, price, brand, specification, supplier_id')
+    .eq('disembunyikan', false)
+    .limit(30)
+  for (const k of kata) query = query.or(`name.ilike.%${k}%,brand.ilike.%${k}%,specification.ilike.%${k}%`)
+  const { data } = await query.order('name')
+  const rows = (data ?? []).map((m) => ({ ...m, price: Number(m.price) }))
+  if (satuan) {
+    const s = satuan.toLowerCase().trim()
+    rows.sort((a, b) => Number(b.unit.toLowerCase().trim() === s) - Number(a.unit.toLowerCase().trim() === s))
+  }
+  return rows
+}

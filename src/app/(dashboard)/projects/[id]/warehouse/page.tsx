@@ -79,7 +79,7 @@ export default async function ProjectWarehousePage({ params }: { params: Promise
   const transactions = txRaw ?? []
 
   const materials = await fetchAllRows<Material>((from, to) =>
-    supabase.from('materials').select('*').order('name').range(from, to).returns<Material[]>(),
+    supabase.from('materials_v').select('*').eq('disembunyikan', false).order('name').range(from, to).returns<Material[]>(),
   )
 
   const totalStockValue = stock.reduce((s, r) => s + r.qty * r.avg_cost, 0)

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { muatDataHarga } from '@/lib/mesin-harga-data'
 import type { NegotiationNote } from '@/types/database'
 import MesinHargaClient from '@/components/harga/MesinHargaClient'
+import RincianMaterialPanel from '@/components/harga/RincianMaterialPanel'
 
 export const metadata = { title: 'Harga & Margin' }
 
@@ -15,6 +16,8 @@ export default async function HargaPage({ params }: { params: Promise<{ id: stri
   if (!data) notFound()
 
   const { data: peralatan } = await supabase.from('equipment').select('id, name, tarif_sewa_harian, condition').order('name')
+
+  const { data: suppliers } = await supabase.from('suppliers').select('id, name').order('name')
 
   const { data: notes } = await supabase
     .from('negotiation_notes')
@@ -47,6 +50,7 @@ export default async function HargaPage({ params }: { params: Promise<{ id: stri
         pengaturan={data.set}
         risiko={data.project.risiko ?? {}}
         notes={notes ?? []}
+        rincianMaterial={<RincianMaterialPanel projectId={id} rincian={data.rincianMaterial} suppliers={suppliers ?? []} />}
         peralatan={(peralatan ?? []).map((e) => ({ id: e.id, name: e.name, tarif: Number(e.tarif_sewa_harian ?? 0), kondisi: e.condition }))}
       />
     </div>

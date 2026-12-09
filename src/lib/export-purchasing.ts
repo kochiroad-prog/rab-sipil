@@ -33,7 +33,7 @@ export function buildPurchasingWorkbook(project: Project, rows: PurchaseRow[]) {
 
   let r = headerRow + 1
   for (const row of rows) {
-    ws.getCell(r, 1).value = row.materialName
+    ws.getCell(r, 1).value = row.merk || row.spesifikasi ? `${row.materialName} — ${[row.merk, row.spesifikasi].filter(Boolean).join(' ')}` : row.materialName
     ws.getCell(r, 2).value = row.category ?? '-'
     ws.getCell(r, 3).value = row.costQty
     ws.getCell(r, 4).value = row.costUnit

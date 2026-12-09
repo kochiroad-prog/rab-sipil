@@ -7,6 +7,7 @@ import {
   type ExtraInput,
   type PengaturanHarga,
 } from '@/lib/mesin-harga'
+import { rincianMaterialProyek, selisihSpekPerSatuan, type SpekMaterial } from '@/lib/rincian-material'
 
 /** Ambil pengaturan harga dari baris proyek. */
 export function pengaturanDariProyek(p: Project): PengaturanHarga {
@@ -24,7 +25,15 @@ export function pengaturanDariProyek(p: Project): PengaturanHarga {
   }
 }
 
-type KomponenRow = { ahsp_item_id: string; component_type: string; coefficient: number; unit_price: number }
+type KomponenRow = {
+  ahsp_item_id: string
+  component_type: string
+  coefficient: number
+  unit_price: number
+  material_id: string | null
+  name: string
+  unit: string
+}
 
 /**
  * Satu pintu memuat semua bahan mesin harga untuk sebuah proyek.
@@ -65,7 +74,7 @@ export async function muatDataHarga(supabase: SupabaseClient, projectId: string)
     const rows = await fetchAllRows<KomponenRow>((from, to) =>
       supabase
         .from('ahsp_components')
-        .select('ahsp_item_id, component_type, coefficient, unit_price')
+        .select('ahsp_item_id, component_type, coefficient, unit_price, material_id, name, unit')
         .in('ahsp_item_id', potong)
         .range(from, to)
         .returns<KomponenRow[]>(),
@@ -76,6 +85,30 @@ export async function muatDataHarga(supabase: SupabaseClient, projectId: string)
     }
   }
 
+  // Spesifikasi material per proyek (merk/tipe/harga) — dipilih di Harga & Margin › Rincian material.
+  const { data: spekRaw } = await supabase
+    .from('project_material_specs')
+    .select('kunci, harga, merk, spesifikasi, material_id, supplier_id, catatan')
+    .eq('project_id', projectId)
+  const spek: SpekMaterial[] = (spekRaw ?? []).map((s) => ({
+    kunci: s.kunci,
+    harga: s.harga === null ? null : Number(s.harga),
+    merk: s.merk,
+    spesifikasi: s.spesifikasi,
+    material_id: s.material_id,
+    supplier_id: s.supplier_id,
+    catatan: s.catatan,
+  }))
+  const hargaSpek = new Map(spek.filter((s) => s.harga !== null).map((s) => [s.kunci, s.harga as number]))
+
+  function rincianBaris(unitPrice: number, ahspId: string) {
+    const komps = komponen.get(ahspId) ?? []
+    const dasar = rincianDariAhsp(unitPrice, hargaAhsp.get(ahspId) ?? 0, komps)
+    if (!dasar) return null
+    const delta = selisihSpekPerSatuan(unitPrice, hargaAhsp.get(ahspId) ?? 0, komps, hargaSpek)
+    return delta === 0 ? dasar : { ...dasar, material: Math.max(0, dasar.material + delta) }
+  }
+
   const baris: BarisRabInput[] = rab.map((r) => ({
     id: r.id,
     section: r.section,
@@ -84,10 +117,23 @@ export async function muatDataHarga(supabase: SupabaseClient, projectId: string)
     volume: Number(r.volume),
     unit_price: Number(r.unit_price),
     material_klien: !!r.material_klien,
-    rincian: r.ahsp_item_id
-      ? rincianDariAhsp(Number(r.unit_price), hargaAhsp.get(r.ahsp_item_id) ?? 0, komponen.get(r.ahsp_item_id) ?? [])
-      : null,
+    rincian: r.ahsp_item_id ? rincianBaris(Number(r.unit_price), r.ahsp_item_id) : null,
   }))
+
+  const rincianMaterial = rincianMaterialProyek(
+    rab.map((r) => ({
+      id: r.id,
+      name: r.name,
+      unit: r.unit,
+      volume: Number(r.volume),
+      unit_price: Number(r.unit_price),
+      ahsp_item_id: r.ahsp_item_id,
+      material_klien: !!r.material_klien,
+    })),
+    hargaAhsp,
+    komponen,
+    spek,
+  )
 
   const extras: ExtraInput[] = (extrasRaw ?? []).map((e) => ({
     id: e.id,
@@ -99,5 +145,5 @@ export async function muatDataHarga(supabase: SupabaseClient, projectId: string)
     markup_pct: Number(e.markup_pct),
   }))
 
-  return { project, set: pengaturanDariProyek(project), baris, extras, extrasRaw: extrasRaw ?? [] }
+  return { project, set: pengaturanDariProyek(project), baris, extras, extrasRaw: extrasRaw ?? [], rincianMaterial, spek }
 }

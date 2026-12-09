@@ -1,3 +1,4 @@
+import { terapkanSpekKeBelanja } from '@/lib/rincian-material'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { buildPurchasingWorkbook } from '@/lib/export-purchasing'
@@ -45,10 +46,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   const materials = await fetchAllRows<Material>((from, to) =>
-    supabase.from('materials').select('*').range(from, to).returns<Material[]>(),
+    supabase.from('materials_v').select('*').range(from, to).returns<Material[]>(),
   )
 
-  const rows = aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien), componentsByAhspItem, materials)
+  const { data: spekRaw } = await supabase
+    .from('project_material_specs')
+    .select('kunci, harga, merk, spesifikasi, material_id, supplier_id, catatan')
+    .eq('project_id', id)
+  const spek = (spekRaw ?? []).map((s) => ({ ...s, harga: s.harga === null ? null : Number(s.harga) }))
+  const rows = terapkanSpekKeBelanja(
+    aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien), componentsByAhspItem, materials),
+    spek,
+  )
 
   const wb = buildPurchasingWorkbook(project, rows)
   const buffer = await wb.xlsx.writeBuffer()

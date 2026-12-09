@@ -108,6 +108,7 @@ export default function BoronganClient({ projectId, data, labours }: { projectId
   const [editZona, setEditZona] = useState<Partial<Zona> | null>(null)
   const [tutup, setTutup] = useState<Record<string, boolean>>({})
   const [saring, setSaring] = useState<'semua' | 'masalah' | 'tanpa_material'>('semua')
+  const [proses, setProses] = useState<string | null>(null)
 
   const jalan = (fn: () => Promise<{ ok: boolean; error?: string; pesan?: string }>, sukses?: string) =>
     start(async () => {
@@ -192,8 +193,13 @@ export default function BoronganClient({ projectId, data, labours }: { projectId
 
   return (
     <div className="space-y-5">
-      {msg && (
-        <div className={`flex items-start justify-between gap-3 rounded-2xl px-4 py-3 text-sm ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>
+      {pending && (
+        <div className="fixed bottom-6 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm text-white shadow-xl">
+          <Loader2 size={15} className="animate-spin" /> Memproses…
+        </div>
+      )}
+      {msg && !pending && (
+        <div className={`fixed bottom-6 left-1/2 z-[60] flex w-[min(640px,92vw)] -translate-x-1/2 items-start justify-between gap-3 rounded-2xl px-4 py-3 text-sm shadow-xl ${msg.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`}>
           <span>{msg.t}</span>
           <button onClick={() => setMsg(null)} aria-label="Tutup">
             <X size={15} />
@@ -250,20 +256,29 @@ export default function BoronganClient({ projectId, data, labours }: { projectId
         </div>
         <button
           disabled={pending}
-          onClick={() =>
+          onClick={() => {
+            const kosong = perluMaterial - sudahMaterial
+            let timpa = false
+            if (kosong === 0) {
+              if (!confirm('Semua baris sudah punya material. Timpa SEMUA material dengan saran otomatis terbaru? Koefisien & harga yang sudah Anda ubah akan hilang.')) return
+              timpa = true
+            }
+            setProses('saran')
             jalan(async () => {
-              const r = await terapkanSaran(projectId, sheet.id)
+              const r = await terapkanSaran(projectId, sheet.id, undefined, timpa)
+              setProses(null)
               return r.ok
                 ? {
                     ok: true,
-                    pesan: `Material otomatis diisi untuk ${r.data!.diisi} baris, ${r.data!.upahSaja} baris upah saja${r.data!.tidakDikenal.length ? `. Belum dikenali: ${r.data!.tidakDikenal.slice(0, 4).join('; ')}` : ''}. Periksa koefisien & harga sebelum terbit.`,
+                    pesan: `Material diisi untuk ${r.data!.diisi} baris${r.data!.dilewati ? `, ${r.data!.dilewati} baris dilewati karena sudah punya material` : ''}, ${r.data!.upahSaja} baris upah saja${r.data!.tidakDikenal.length ? `. Belum dikenali: ${r.data!.tidakDikenal.slice(0, 4).join('; ')}` : ''}. Periksa koefisien & harga sebelum terbit.`,
                   }
                 : r
             })
-          }
+          }}
           className={tombolTerang}
         >
-          <WandSparkles size={15} /> Isi material otomatis
+          {proses === 'saran' ? <Loader2 size={15} className="animate-spin" /> : <WandSparkles size={15} />}
+          {perluMaterial - sudahMaterial === 0 ? 'Isi ulang material (timpa)' : `Isi material otomatis (${perluMaterial - sudahMaterial} baris)`}
         </button>
         <button onClick={() => setEditZona({ sheet_id: sheet.id, kode: String.fromCharCode(65 + zona.length), sort: zona.length })} className={tombolTerang}>
           <Plus size={15} /> Zona

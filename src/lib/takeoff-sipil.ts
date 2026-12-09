@@ -20,6 +20,10 @@ export type PurchaseRow = {
   unitPrice: number
   subtotal: number
   detail: string
+  /** Kunci identitas komponen (sama dengan project_material_specs.kunci). */
+  kunciSpek?: string
+  merk?: string | null
+  spesifikasi?: string | null
 }
 
 function normText(s: string): string {
@@ -179,10 +183,10 @@ export function aggregateMaterials(
   const materialsById = new Map(materials.map((m) => [m.id, m]))
   const rows: PurchaseRow[] = []
 
-  for (const { name, unit, material_id, qty } of totals.values()) {
+  for (const [kunci, { name, unit, material_id, qty }] of totals.entries()) {
     let material = material_id ? materialsById.get(material_id) ?? null : null
     if (!material) material = findBestMaterial(name, unit, materials)
-    rows.push(toPurchaseRow(name, material?.category ?? null, qty, unit, material, unit))
+    rows.push({ ...toPurchaseRow(name, material?.category ?? null, qty, unit, material, unit), kunciSpek: kunci })
   }
 
   return rows.sort((a, b) => b.subtotal - a.subtotal)

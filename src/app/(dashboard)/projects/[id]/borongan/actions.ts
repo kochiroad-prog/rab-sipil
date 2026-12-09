@@ -148,8 +148,9 @@ export async function cariMaterial(q: string) {
   const kata = q.trim()
   if (kata.length < 2) return []
   const { data } = await supabase
-    .from('materials')
+    .from('materials_v')
     .select('id, name, unit, price, owner_id')
+    .eq('disembunyikan', false)
     .ilike('name', `%${kata.replace(/[%_]/g, '')}%`)
     .order('name')
     .limit(25)
@@ -163,7 +164,7 @@ export async function daftarkanMaterial(projectId: string, materialRowId: string
   const { data: m } = await supabase.from('borongan_materials').select('*').eq('id', materialRowId).maybeSingle()
   if (!m) return { ok: false, error: 'Material tidak ditemukan' }
   if (m.material_id) return { ok: true, pesan: 'Sudah tertaut ke database' }
-  const { data: ada } = await supabase.from('materials').select('id').ilike('name', m.nama).eq('unit', m.satuan).limit(1).maybeSingle()
+  const { data: ada } = await supabase.from('materials_v').select('id').ilike('name', m.nama).eq('unit', m.satuan).limit(1).maybeSingle()
   let id = ada?.id
   if (!id) {
     const { data: baru, error } = await supabase
@@ -184,7 +185,12 @@ export async function daftarkanMaterial(projectId: string, materialRowId: string
  * Isi material otomatis dari pustaka saran. Default: hanya baris yang belum
  * punya material (tidak menimpa hasil kerja estimator).
  */
-export async function terapkanSaran(projectId: string, sheetId: string, itemIds?: string[]): Promise<Hasil<{ diisi: number; upahSaja: number; tidakDikenal: string[] }>> {
+export async function terapkanSaran(
+  projectId: string,
+  sheetId: string,
+  itemIds?: string[],
+  timpaSemua = false,
+): Promise<Hasil<{ diisi: number; upahSaja: number; tidakDikenal: string[]; dilewati: number }>> {
   const { supabase } = await konteks()
   let q = supabase.from('borongan_items').select('id, uraian, satuan').eq('sheet_id', sheetId)
   if (itemIds?.length) q = q.in('id', itemIds)
@@ -196,18 +202,23 @@ export async function terapkanSaran(projectId: string, sheetId: string, itemIds?
   const cariDb = async (nama: string, unit: string) => {
     const k = `${nama}|${unit}`
     if (cache.has(k)) return cache.get(k)!
-    const { data } = await supabase.from('materials').select('id, unit, price').ilike('name', nama).eq('unit', unit).gt('price', 0).limit(1).maybeSingle()
+    const { data } = await supabase.from('materials_v').select('id, unit, price').ilike('name', nama).eq('unit', unit).gt('price', 0).limit(1).maybeSingle()
     const v = data ? { id: data.id, unit: data.unit, price: Number(data.price) } : null
     cache.set(k, v)
     return v
   }
 
+  const timpa = timpaSemua || !!itemIds?.length
   let diisi = 0
+  let dilewati = 0
   let upahSaja = 0
   const tidakDikenal: string[] = []
   const baris: Record<string, unknown>[] = []
   for (const it of items ?? []) {
-    if (punya.has(it.id) && !itemIds?.length) continue
+    if (punya.has(it.id) && !timpa) {
+      dilewati += 1
+      continue
+    }
     const p = presetUntuk(it.uraian, it.satuan)
     if (!p) {
       tidakDikenal.push(it.uraian)
@@ -233,13 +244,16 @@ export async function terapkanSaran(projectId: string, sheetId: string, itemIds?
       })
     }
   }
-  if (itemIds?.length) await supabase.from('borongan_materials').delete().in('item_id', itemIds)
+  if (timpa) {
+    const target = itemIds?.length ? itemIds : (items ?? []).map((i) => i.id)
+    if (target.length) await supabase.from('borongan_materials').delete().in('item_id', target)
+  }
   if (baris.length) {
     const { error } = await supabase.from('borongan_materials').insert(baris)
     if (error) return { ok: false, error: error.message }
   }
   segar(projectId)
-  return { ok: true, data: { diisi, upahSaja, tidakDikenal } }
+  return { ok: true, data: { diisi, upahSaja, tidakDikenal, dilewati } }
 }
 
 // ---------------- Terbitkan ke RAB ----------------

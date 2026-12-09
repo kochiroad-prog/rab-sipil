@@ -73,6 +73,11 @@ export default function PurchasingTable({
                   <td className="px-4 py-3">
                     <span className="text-slate-900">{r.materialName}</span>
                     {!r.matched && <span className="ml-2 text-xs text-amber-600">belum cocok</span>}
+                    {(r.merk || r.spesifikasi) && (
+                      <p className="text-xs font-medium text-brand-700">
+                        {[r.merk, r.spesifikasi].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
                     <p className="text-xs text-slate-400">{r.detail}</p>
                   </td>
                   <td className="px-4 py-3 text-slate-500">{r.category ?? '-'}</td>
