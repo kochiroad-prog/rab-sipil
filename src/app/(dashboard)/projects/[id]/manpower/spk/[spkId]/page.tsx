@@ -12,6 +12,11 @@ import type {
   SpkClauseTemplate,
 } from '@/types/database'
 import PrintButton from '@/components/PrintButton'
+import SpkTahapPanel from '@/components/spk/SpkTahapPanel'
+import BonusPanel from '@/components/spk/BonusPanel'
+import { penahanTermin, saranBonus, spkBolehDibayar, syaratNilaiFinal, SKEMA_PERAN, STATUS_SPK_LABEL, type PeranSpk } from '@/lib/tahap-spk'
+import { muatKesiapan, muatKontrolBiaya } from '@/lib/eksekusi-data'
+import { statusKontrol } from '@/lib/kesiapan'
 import SpkApprovalForm from '@/components/SpkApprovalForm'
 import {
   updateSpkHeader,
@@ -31,13 +36,7 @@ function formatRupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft',
-  agreed: 'Disepakati',
-  in_progress: 'Berjalan',
-  done: 'Selesai',
-  cancelled: 'Dibatalkan',
-}
+const STATUS_LABEL: Record<string, string> = STATUS_SPK_LABEL
 
 const APPROVER_ROLES: { role: SpkApproverRole; label: string }[] = [
   { role: 'pemborong', label: 'Pemborong' },
@@ -103,6 +102,66 @@ export default async function SpkDetailPage({
   const templates = templatesRaw ?? []
 
   const locked = spk.status !== 'draft'
+  const peran = (spk.peran ?? 'tukang') as PeranSpk
+  const syaratKurang = syaratNilaiFinal({
+    grand_total: Number(spk.grand_total),
+    porsi_tetap_pct: Number(spk.porsi_tetap_pct ?? 80),
+    worker_name: spk.worker_name,
+    worker_phone: spk.worker_phone,
+    jumlahItem: items.length,
+    termins: termins.map((t) => ({ ...t, amount: Number(t.amount) })),
+  })
+
+  // ---- Bahan penilaian bonus dari data lapangan ----
+  const { data: penilaianRaw } = await supabase.from('spk_bonus_penilaian').select('kriteria, persen_tercapai, catatan').eq('spk_id', spkId)
+  const penilaian = Object.fromEntries((penilaianRaw ?? []).map((r) => [r.kriteria, { persen: Number(r.persen_tercapai), catatan: r.catatan }]))
+  const { data: laporan } = await supabase.from('daily_reports').select('id').eq('project_id', id)
+  const reportIds = (laporan ?? []).map((r) => r.id)
+  let hadirRows: { hadir: boolean }[] = []
+  let volRows: { spk_item_id: string; volume: number; lolos_qc: boolean }[] = []
+  let adaGagalQc = false
+  if (reportIds.length) {
+    const [h, v, g] = await Promise.all([
+      supabase.from('daily_report_hadir').select('hadir').eq('spk_id', spkId).in('report_id', reportIds),
+      items.length
+        ? supabase.from('daily_report_volumes').select('spk_item_id, volume, lolos_qc').in('spk_item_id', items.map((i) => i.id))
+        : Promise.resolve({ data: [] as { spk_item_id: string; volume: number; lolos_qc: boolean }[] }),
+      supabase.from('daily_report_volumes').select('id', { count: 'exact', head: true }).in('report_id', reportIds).eq('lolos_qc', false),
+    ])
+    hadirRows = h.data ?? []
+    volRows = v.data ?? []
+    adaGagalQc = (g.count ?? 0) > 0
+  }
+  const nilaiItem = items.reduce((a, i) => a + Number(i.total), 0)
+  const pctVolume =
+    nilaiItem > 0
+      ? items.reduce((a, i) => {
+          const lolos = volRows.filter((r) => r.spk_item_id === i.id && r.lolos_qc).reduce((x, r) => x + Number(r.volume), 0)
+          return a + (Number(i.qty) > 0 ? Math.min(1, lolos / Number(i.qty)) : 0) * Number(i.total)
+        }, 0) / nilaiItem * 100
+      : 0
+  let biayaTerkendali: boolean | null = null
+  if (peran === 'mandor') {
+    const k = await muatKesiapan(supabase, id)
+    if (k) {
+      const kontrol = await muatKontrolBiaya(supabase, id, k.harga)
+      biayaTerkendali = kontrol.baris.every((b) => statusKontrol(b) !== 'lewat')
+    }
+  }
+  const hariIni = new Date().toISOString().slice(0, 10)
+  const tepatWaktu = spk.end_date ? (project.status === 'done' ? true : hariIni <= spk.end_date ? null : false) : null
+  const saran = saranBonus({
+    peran,
+    volumeTarget: 100,
+    volumeLolos: pctVolume,
+    hariLaporan: hadirRows.length,
+    hariHadir: hadirRows.filter((r) => r.hadir).length,
+    biayaTerkendali,
+    tepatWaktu,
+    proyekSelesai: project.status === 'done',
+    adaGagalQc,
+  })
+  const bonusLunas = termins.some((t) => t.is_bonus && t.status === 'paid')
 
   return (
     <div className="space-y-6">
@@ -111,24 +170,18 @@ export default async function SpkDetailPage({
           &larr; Kembali ke Daftar SPK
         </Link>
         <div className="flex items-center gap-2">
-          {spk.status === 'draft' ? (
-            <form action={agreeSpk}>
-              <input type="hidden" name="id" value={spk.id} />
-              <input type="hidden" name="project_id" value={id} />
-              <button className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800">
-                Setujui &amp; Kunci
-              </button>
-            </form>
-          ) : (
+          {['agreed', 'in_progress', 'done'].includes(spk.status) && (
             <form action={updateSpkStatus} className="flex items-center gap-2">
               <input type="hidden" name="id" value={spk.id} />
               <input type="hidden" name="project_id" value={id} />
-              <select name="status" defaultValue={spk.status} className="rounded-md border border-slate-300 px-2 py-1.5 text-sm">
-                {Object.entries(STATUS_LABEL).filter(([v]) => v !== 'draft').map(([v, l]) => (
-                  <option key={v} value={v}>{l}</option>
+              <select name="status" defaultValue={spk.status} className="rounded-full border border-slate-300 px-3 py-1.5 text-sm">
+                {['agreed', 'in_progress', 'done', 'cancelled'].map((v) => (
+                  <option key={v} value={v} disabled={v === 'agreed' && spk.status !== 'agreed'}>
+                    {STATUS_LABEL[v]}
+                  </option>
                 ))}
               </select>
-              <button type="submit" className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100">
+              <button type="submit" className="rounded-full border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-white">
                 Update Status
               </button>
             </form>
@@ -136,6 +189,37 @@ export default async function SpkDetailPage({
           <PrintButton label="Cetak SPK" />
         </div>
       </div>
+
+      <SpkTahapPanel
+        spkId={spk.id}
+        status={spk.status}
+        peran={peran}
+        porsiTetap={Number(spk.porsi_tetap_pct ?? 80)}
+        grandTotal={Number(spk.grand_total)}
+        syaratKurang={syaratKurang}
+        pemborongSudahTtd={!!spk.approvals?.pemborong?.signed_at}
+        agreeForm={
+          <form action={agreeSpk}>
+            <input type="hidden" name="id" value={spk.id} />
+            <input type="hidden" name="project_id" value={id} />
+            <button className="w-full rounded-full bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
+              Sepakati SPK
+            </button>
+          </form>
+        }
+      />
+
+      <BonusPanel
+        key={`${spk.id}-${(penilaianRaw ?? []).length}`}
+        spkId={spk.id}
+        peran={peran}
+        grandTotal={Number(spk.grand_total)}
+        porsiTetap={Number(spk.porsi_tetap_pct ?? 80)}
+        penilaian={penilaian}
+        saran={saran}
+        bonusLunas={bonusLunas}
+        aktif={spkBolehDibayar(spk.status)}
+      />
 
       {/* Dokumen SPK (printable) */}
       <div className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-8 text-sm print:border-0 print:p-0 print:shadow-none">
@@ -191,6 +275,22 @@ export default async function SpkDetailPage({
         <div className="mt-2 flex justify-end text-sm font-semibold text-slate-900">
           GRAND TOTAL: {formatRupiah(spk.grand_total)}
         </div>
+        {(() => {
+          const sk = SKEMA_PERAN[peran]
+          const tetap = Math.round((Number(spk.grand_total) * Number(spk.porsi_tetap_pct ?? 80)) / 100)
+          return (
+            <div className="mt-3 rounded-md border border-slate-300 p-3 text-xs text-slate-700">
+              <p className="font-semibold text-slate-900">
+                Skema upah {sk.label} ({sk.rumus})
+              </p>
+              <p className="mt-1">
+                Upah tetap {spk.porsi_tetap_pct ?? 80}% = <b>{formatRupiah(tetap)}</b>, dibayar sesuai jadwal termin.
+                Bonus kinerja maksimal <b>{formatRupiah(Number(spk.grand_total) - tetap)}</b>, dibayar setelah dinilai berdasarkan:{' '}
+                {sk.kriteria.map((k) => k.label.toLowerCase()).join('; ')}. Bonus yang tidak tercapai tidak dibayarkan.
+              </p>
+            </div>
+          )
+        })()}
 
         {termins.length > 0 && (
           <>
@@ -400,9 +500,16 @@ export default async function SpkDetailPage({
                     <td colSpan={4} className="px-4 py-4 text-center text-slate-500">Belum ada termin.</td>
                   </tr>
                 )}
-                {termins.map((t) => (
+                {termins.map((t) => {
+                  const penahan = t.status === 'pending' ? penahanTermin(termins, t.id) : null
+                  return (
                   <tr key={t.id}>
-                    <td className="px-4 py-2">{t.description}</td>
+                    <td className="px-4 py-2">
+                      {t.description}
+                      {t.is_bonus && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">bonus</span>}
+                      {t.is_retensi && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">retensi</span>}
+                      {penahan && <span className="block text-[11px] text-slate-400">menunggu &ldquo;{penahan.description}&rdquo; lunas</span>}
+                    </td>
                     <td className="px-4 py-2 text-right">{formatRupiah(t.amount)}</td>
                     <td className="px-4 py-2">
                       <span className={`rounded-full px-2 py-0.5 text-xs ${t.status === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
@@ -410,18 +517,22 @@ export default async function SpkDetailPage({
                       </span>
                     </td>
                     <td className="px-4 py-2 text-right">
-                      <form action={deleteTermin} className="inline">
-                        <input type="hidden" name="id" value={t.id} />
-                        <input type="hidden" name="spk_id" value={spk.id} />
-                        <input type="hidden" name="project_id" value={id} />
-                        <button className="text-xs text-red-600 hover:underline">Hapus</button>
-                      </form>
+                      {t.status !== 'paid' && (!locked || t.is_bonus) && (
+                        <form action={deleteTermin} className="inline">
+                          <input type="hidden" name="id" value={t.id} />
+                          <input type="hidden" name="spk_id" value={spk.id} />
+                          <input type="hidden" name="project_id" value={id} />
+                          <button className="text-xs text-red-600 hover:underline">Hapus</button>
+                        </form>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
+          {!locked && (
           <form action={addTermin} className="mt-2 grid grid-cols-1 gap-2 rounded-xl border border-dashed border-slate-300 p-3 sm:grid-cols-4">
             <input type="hidden" name="spk_id" value={spk.id} />
             <input type="hidden" name="project_id" value={id} />
@@ -429,10 +540,15 @@ export default async function SpkDetailPage({
             <input name="description" required placeholder="mis. Termin 1 / DP / Retensi" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-2" />
             <input name="amount" type="number" step="1" required placeholder="Jumlah" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
             <button className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800">Tambah Termin</button>
+            <label className="flex items-center gap-2 text-xs text-slate-600 sm:col-span-4">
+              <input type="checkbox" name="is_retensi" /> Termin retensi (dibayar setelah semua termin biasa)
+            </label>
           </form>
+          )}
           <p className="mt-1 text-xs text-slate-400">
-            Pembayaran termin dilakukan lewat menu{' '}
-            <Link href="/upah-kerja" className="underline">Upah Kerja</Link> setelah SPK disepakati.
+            Termin biasa menjumlah ke <b>upah tetap</b> ({spk.porsi_tetap_pct ?? 80}% nilai SPK); bonus kinerja dibuat dari panel Bonus.
+            Pembayaran berurutan lewat menu{' '}
+            <Link href="/upah-kerja" className="underline">Upah Kerja</Link> setelah SPK disepakati dan proyek produksi.
           </p>
         </div>
 

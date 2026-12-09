@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { periksaUangKeluar } from '@/lib/eksekusi-data'
 
 type ItemPayload = { materialId: string | null; materialName: string; qty: number; unit: string; unitPrice: number }
 
@@ -27,6 +28,10 @@ export async function createPurchaseOrder(formData: FormData) {
     return
   }
   if (!Array.isArray(items) || items.length === 0) return
+
+  // PO adalah komitmen uang keluar — hanya untuk proyek yang sudah produksi.
+  const gerbang = await periksaUangKeluar(supabase, [projectId])
+  if (!gerbang.ok) throw new Error(gerbang.alasan)
 
   const totalAmount = items.reduce((sum, it) => sum + it.qty * it.unitPrice, 0)
 

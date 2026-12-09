@@ -5,6 +5,18 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import type { SpkApproverRole } from '@/types/database'
 import { notifyWa, rp } from '@/lib/wa-notify'
+import { bolehUbahNilai } from '@/lib/tahap-spk'
+
+type Klien = Awaited<ReturnType<typeof createClient>>
+
+/** Penjaga server: nilai SPK hanya boleh berubah selagi draft (dulu hanya tombolnya yang disembunyikan). */
+async function tolakBilaBukanDraft(supabase: Klien, spkId: string) {
+  const { data } = await supabase.from('manpower_spk').select('status').eq('id', spkId).maybeSingle()
+  if (!data) throw new Error('SPK tidak ditemukan.')
+  if (!bolehUbahNilai(data.status)) {
+    throw new Error('SPK sudah Nilai Final / disepakati — nilainya beku. Kembalikan ke draft dulu untuk mengubah.')
+  }
+}
 
 const DEFAULT_CLAUSES: { title: string; body: string }[] = [
   {
@@ -75,17 +87,23 @@ export async function updateSpkHeader(formData: FormData) {
   const supabase = await createClient()
   const id = String(formData.get('id') ?? '')
   const projectId = String(formData.get('project_id') ?? '')
+  const { data: cur } = await supabase.from('manpower_spk').select('status').eq('id', id).maybeSingle()
+  const draft = cur ? bolehUbahNilai(cur.status) : false
 
   await supabase
     .from('manpower_spk')
     .update({
-      client_name: strOrNull(formData, 'client_name'),
-      worker_name: strOrNull(formData, 'worker_name'),
-      worker_phone: strOrNull(formData, 'worker_phone'),
-      spk_date: strOrNull(formData, 'spk_date'),
+      ...(draft
+        ? {
+            client_name: strOrNull(formData, 'client_name'),
+            worker_name: strOrNull(formData, 'worker_name'),
+            worker_phone: strOrNull(formData, 'worker_phone'),
+            spk_date: strOrNull(formData, 'spk_date'),
+            sanksi_text: strOrNull(formData, 'sanksi_text'),
+          }
+        : {}),
       start_date: strOrNull(formData, 'start_date'),
       end_date: strOrNull(formData, 'end_date'),
-      sanksi_text: strOrNull(formData, 'sanksi_text'),
       note: strOrNull(formData, 'note'),
       updated_at: new Date().toISOString(),
     })
@@ -106,6 +124,7 @@ export async function addSpkItem(formData: FormData) {
   const projectId = String(formData.get('project_id') ?? '')
   const qty = Number(formData.get('qty') ?? 1)
   const price = Number(formData.get('price') ?? 0)
+  await tolakBilaBukanDraft(supabase, spkId)
 
   await supabase.from('manpower_spk_items').insert({
     spk_id: spkId,
@@ -126,7 +145,8 @@ export async function deleteSpkItem(formData: FormData) {
   const spkId = String(formData.get('spk_id') ?? '')
   const projectId = String(formData.get('project_id') ?? '')
 
-  await supabase.from('manpower_spk_items').delete().eq('id', id)
+  await tolakBilaBukanDraft(supabase, spkId)
+  await supabase.from('manpower_spk_items').delete().eq('id', id).eq('spk_id', spkId)
   await recomputeGrandTotal(supabase, spkId)
   revalidatePath(`/projects/${projectId}/manpower/spk/${spkId}`)
 }
@@ -135,6 +155,7 @@ export async function addClause(formData: FormData) {
   const supabase = await createClient()
   const spkId = String(formData.get('spk_id') ?? '')
   const projectId = String(formData.get('project_id') ?? '')
+  await tolakBilaBukanDraft(supabase, spkId)
 
   const { count } = await supabase
     .from('manpower_spk_clauses')
@@ -156,7 +177,8 @@ export async function deleteClause(formData: FormData) {
   const id = String(formData.get('id') ?? '')
   const spkId = String(formData.get('spk_id') ?? '')
   const projectId = String(formData.get('project_id') ?? '')
-  await supabase.from('manpower_spk_clauses').delete().eq('id', id)
+  await tolakBilaBukanDraft(supabase, spkId)
+  await supabase.from('manpower_spk_clauses').delete().eq('id', id).eq('spk_id', spkId)
   revalidatePath(`/projects/${projectId}/manpower/spk/${spkId}`)
 }
 
@@ -183,6 +205,7 @@ export async function addClauseFromTemplate(formData: FormData) {
   const projectId = String(formData.get('project_id') ?? '')
   const templateId = String(formData.get('template_id') ?? '')
   if (!templateId) return
+  await tolakBilaBukanDraft(supabase, spkId)
 
   const { data: tpl } = await supabase.from('spk_clause_templates').select('*').eq('id', templateId).maybeSingle()
   if (!tpl) return
@@ -224,6 +247,8 @@ export async function addTermin(formData: FormData) {
   const projectId = String(formData.get('project_id') ?? '')
   const workerName = strOrNull(formData, 'worker_name')
   const amount = Number(formData.get('amount') ?? 0)
+  await tolakBilaBukanDraft(supabase, spkId)
+  if (!(amount > 0)) throw new Error('Nominal termin harus lebih dari 0.')
 
   const { count } = await supabase.from('labour_termins').select('*', { count: 'exact', head: true }).eq('spk_id', spkId)
 
@@ -234,6 +259,7 @@ export async function addTermin(formData: FormData) {
     worker_name: workerName,
     description: strOrNull(formData, 'description'),
     amount,
+    is_retensi: formData.get('is_retensi') === 'on',
     sort: count ?? 0,
   })
 
@@ -246,6 +272,9 @@ export async function deleteTermin(formData: FormData) {
   const id = String(formData.get('id') ?? '')
   const spkId = String(formData.get('spk_id') ?? '')
   const projectId = String(formData.get('project_id') ?? '')
+  const { data: t } = await supabase.from('labour_termins').select('status, is_bonus').eq('id', id).maybeSingle()
+  if (t?.status === 'paid') throw new Error('Termin yang sudah dibayar tidak bisa dihapus.')
+  if (!t?.is_bonus) await tolakBilaBukanDraft(supabase, spkId)
   await supabase.from('labour_termins').delete().eq('id', id)
   revalidatePath(`/projects/${projectId}/manpower/spk/${spkId}`)
   revalidatePath('/upah-kerja')
@@ -255,10 +284,15 @@ export async function agreeSpk(formData: FormData) {
   const supabase = await createClient()
   const id = String(formData.get('id') ?? '')
   const projectId = String(formData.get('project_id') ?? '')
+  const { data: cur } = await supabase.from('manpower_spk').select('status, approvals').eq('id', id).maybeSingle()
+  if (cur?.status !== 'final') throw new Error('SPK harus berstatus Nilai Final sebelum disepakati.')
+  const ttd = (cur.approvals ?? {}) as Record<string, { signed_at?: string } | undefined>
+  if (!ttd.pemborong?.signed_at) throw new Error('Pemborong/tukang belum menandatangani SPK.')
   const { data: spk } = await supabase
     .from('manpower_spk')
     .update({ status: 'agreed', updated_at: new Date().toISOString() })
     .eq('id', id)
+    .eq('status', 'final')
     .select('spk_number, worker_name, grand_total')
     .single()
 
@@ -277,7 +311,19 @@ export async function updateSpkStatus(formData: FormData) {
   const supabase = await createClient()
   const id = String(formData.get('id') ?? '')
   const projectId = String(formData.get('project_id') ?? '')
-  const status = String(formData.get('status') ?? 'draft')
+  const status = String(formData.get('status') ?? '')
+  const { data: cur } = await supabase.from('manpower_spk').select('status').eq('id', id).maybeSingle()
+  // Jalan ke final/agreed hanya lewat tombol tahapnya sendiri (dengan syarat); di sini hanya kelanjutannya.
+  const boleh: Record<string, string[]> = {
+    draft: ['cancelled'],
+    final: ['cancelled'],
+    agreed: ['in_progress', 'done', 'cancelled'],
+    in_progress: ['done', 'cancelled'],
+    done: ['in_progress'],
+  }
+  if (!cur || !(boleh[cur.status] ?? []).includes(status)) {
+    throw new Error(`Status SPK tidak bisa diubah dari "${cur?.status}" ke "${status}" lewat sini.`)
+  }
   await supabase.from('manpower_spk').update({ status, updated_at: new Date().toISOString() }).eq('id', id)
   revalidatePath(`/projects/${projectId}/manpower/spk/${id}`)
   revalidatePath(`/projects/${projectId}/manpower/spk`)
@@ -287,6 +333,10 @@ export async function deleteSpk(formData: FormData) {
   const supabase = await createClient()
   const id = String(formData.get('id') ?? '')
   const projectId = String(formData.get('project_id') ?? '')
+  const { data: cur } = await supabase.from('manpower_spk').select('status').eq('id', id).maybeSingle()
+  const { count: lunas } = await supabase.from('labour_termins').select('*', { count: 'exact', head: true }).eq('spk_id', id).eq('status', 'paid')
+  if ((lunas ?? 0) > 0) throw new Error('SPK yang sudah ada pembayarannya tidak bisa dihapus — batalkan saja.')
+  if (cur && !['draft', 'cancelled'].includes(cur.status)) throw new Error('Hanya SPK draft atau dibatalkan yang bisa dihapus.')
   await supabase.from('manpower_spk').delete().eq('id', id)
   revalidatePath(`/projects/${projectId}/manpower/spk`)
 }

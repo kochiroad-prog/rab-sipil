@@ -74,61 +74,79 @@ export default async function ProjectDetailPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">{project.name}</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {project.client_name ?? 'Tanpa klien'} · {project.location ?? 'Tanpa lokasi'}
-          </p>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-medium tracking-tight text-slate-900">{project.name}</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              {project.client_name ?? 'Tanpa klien'} · {project.location ?? 'Tanpa lokasi'}
+            </p>
+          </div>
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+              project.status === 'active'
+                ? 'bg-emerald-50 text-emerald-700'
+                : project.status === 'done'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-amber-50 text-amber-700'
+            }`}
+          >
+            {{ draft: 'Estimasi', active: 'Produksi', done: 'Selesai', archived: 'Diarsipkan' }[project.status] ?? project.status}
+          </span>
         </div>
-        <div className="flex gap-2">
-          <Link
-            href={`/projects/${project.id}/volume`}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
-          >
-            Backup Volume
-          </Link>
-          <Link
-            href={`/projects/${project.id}/from-template`}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
-          >
-            Terapkan Template
-          </Link>
-          <Link
-            href={`/projects/${project.id}/manpower`}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
-          >
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          {[
+            {
+              judul: '1 · Estimasi & harga',
+              links: [
+                { href: `/projects/${project.id}/takeoff`, t: 'Take-off Visual 2D/3D', utama: true },
+                { href: `/projects/${project.id}/volume`, t: 'Backup Volume' },
+                { href: `/projects/${project.id}/from-template`, t: 'Template' },
+                { href: `/projects/${project.id}/harga`, t: 'Harga & Margin', utama: true },
+                { href: `/projects/${project.id}/quotation`, t: 'Surat Penawaran' },
+              ],
+            },
+            {
+              judul: '2 · Eksekusi',
+              links: [
+                { href: `/projects/${project.id}/produksi`, t: 'Produksi & Kontrol', utama: true },
+                { href: `/projects/${project.id}/manpower/spk`, t: 'SPK & Bonus' },
+                { href: `/projects/${project.id}/laporan-harian`, t: 'Laporan Harian' },
+                { href: `/projects/${project.id}/purchasing`, t: 'Purchasing' },
+                { href: `/projects/${project.id}/warehouse`, t: 'Gudang' },
+              ],
+            },
+          ].map((g) => (
+            <div key={g.judul} className="glass rounded-[24px] p-3">
+              <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">{g.judul}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {g.links.map((l) => (
+                  <Link
+                    key={l.href}
+                    href={l.href}
+                    className={`rounded-full px-3.5 py-2 text-sm font-medium transition ${
+                      l.utama ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-white/80 text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {l.t}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2 text-sm">
+          <Link href={`/projects/${project.id}/manpower`} className="text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline">
             Rencana Tenaga Kerja
           </Link>
-          <Link
-            href={`/projects/${project.id}/purchasing`}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
-          >
-            Purchasing
-          </Link>
-          <Link
-            href={`/projects/${project.id}/quotation`}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
-          >
-            Surat Penawaran
-          </Link>
-          <Link
-            href={`/projects/${project.id}/warehouse`}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
-          >
-            Gudang Proyek
-          </Link>
-          <a
-            href={`/api/projects/${project.id}/export`}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
-          >
+          <span className="text-slate-300">·</span>
+          <a href={`/api/projects/${project.id}/export`} className="text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline">
             Export Excel
           </a>
+          <span className="text-slate-300">·</span>
           <form action={deleteProject}>
             <input type="hidden" name="id" value={project.id} />
-            <button className="rounded-md border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50">
-              Hapus Proyek
-            </button>
+            <button className="text-red-500 underline-offset-4 hover:underline">Hapus Proyek</button>
           </form>
         </div>
       </div>

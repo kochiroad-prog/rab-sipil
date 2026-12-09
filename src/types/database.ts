@@ -44,6 +44,8 @@ export type Project = {
   margin_floor_pct: number
   target_margin_pct: number
   risiko: Record<string, number>
+  produksi_mulai_at: string | null
+  produksi_potret: Record<string, unknown> | null
   created_at: string
   updated_at: string
 }
@@ -477,7 +479,7 @@ export type WarehouseTransaction = {
   created_at: string
 }
 
-export type SpkStatus = 'draft' | 'agreed' | 'in_progress' | 'done' | 'cancelled'
+export type SpkStatus = 'draft' | 'final' | 'agreed' | 'in_progress' | 'done' | 'cancelled'
 export type SpkApproverRole = 'project_manager' | 'designer' | 'finance' | 'admin' | 'pengawas' | 'spv_sales' | 'pemborong'
 
 export type SpkApproval = {
@@ -503,6 +505,9 @@ export type ManpowerSpk = {
   sanksi_text: string | null
   note: string | null
   approvals: Partial<Record<SpkApproverRole, SpkApproval>>
+  final_at: string | null
+  peran: 'mandor' | 'tukang' | 'kenek'
+  porsi_tetap_pct: number
   created_at: string
   updated_at: string
 }
@@ -550,6 +555,8 @@ export type LabourTermin = {
   paid_at: string | null
   note: string | null
   sort: number
+  is_retensi: boolean
+  is_bonus: boolean
   created_at: string
 }
 

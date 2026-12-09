@@ -18,6 +18,7 @@ export default function PhotoUploadInput({
   accept = 'image/*',
   multiple = false,
   className = '',
+  onChange,
 }: {
   name: string
   bucket: UploadBucket
@@ -26,9 +27,17 @@ export default function PhotoUploadInput({
   accept?: string
   multiple?: boolean
   className?: string
+  /** Dipanggil tiap daftar URL berubah (untuk form yang dikelola state, bukan FormData) */
+  onChange?: (url: string | null, all: string[]) => void
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
-  const [urls, setUrls] = useState<string[]>(defaultUrl ? [defaultUrl] : [])
+  const [urls, setUrlsRaw] = useState<string[]>(defaultUrl ? [defaultUrl] : [])
+  const setUrls = (fn: string[] | ((prev: string[]) => string[])) =>
+    setUrlsRaw((prev) => {
+      const next = typeof fn === 'function' ? fn(prev) : fn
+      onChange?.(next[0] ?? null, next)
+      return next
+    })
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
 

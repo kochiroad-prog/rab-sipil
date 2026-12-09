@@ -2,6 +2,9 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import type { LabourTermin, ManpowerSpk, Project } from '@/types/database'
 import TerminPayForm from '@/components/TerminPayForm'
+import { Lock } from 'lucide-react'
+import { penahanTermin, urutkanTermin } from '@/lib/tahap-spk'
+import { bolehUangKeluar } from '@/lib/kesiapan'
 
 function formatRupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
@@ -38,7 +41,18 @@ export default async function UpahKerjaPage() {
     projectsById = new Map((projectsRaw ?? []).map((p) => [p.id, p]))
   }
 
-  const pending = termins.filter((t) => t.status === 'pending')
+  // Urutan: proyek → SPK → urutan bayar (bukan waktu dibuat)
+  const pending = spks
+    .flatMap((s) => urutkanTermin(termins.filter((t) => t.spk_id === s.id && t.status === 'pending')))
+  const alasanKunci = (t: LabourTermin) => {
+    const spk = t.spk_id ? spkById.get(t.spk_id) : undefined
+    if (!spk) return 'Tanpa SPK'
+    const project = projectsById.get(spk.project_id)
+    if (!project || !bolehUangKeluar(project.status)) return 'Proyek belum produksi'
+    const penahan = penahanTermin(termins.filter((x) => x.spk_id === spk.id), t.id)
+    if (penahan) return `Menunggu "${penahan.description ?? 'termin sebelumnya'}" lunas`
+    return null
+  }
   const paid = termins.filter((t) => t.status === 'paid')
 
   return (
@@ -46,7 +60,7 @@ export default async function UpahKerjaPage() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Upah Kerja</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Termin pembayaran dari SPK yang sudah disepakati, lintas proyek.
+          Termin dari SPK yang sudah disepakati, lintas proyek. Dibayar berurutan, hanya untuk proyek yang sudah produksi.
         </p>
       </div>
 
@@ -84,10 +98,22 @@ export default async function UpahKerjaPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-600">{project?.name ?? '-'}</td>
                     <td className="px-4 py-3 text-slate-600">{t.worker_name ?? spk?.worker_name ?? '-'}</td>
-                    <td className="px-4 py-3 text-slate-600">{t.description}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {t.description}
+                      {t.is_bonus && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">bonus</span>}
+                    </td>
                     <td className="px-4 py-3 text-right text-slate-600">{formatRupiah(t.amount)}</td>
                     <td className="px-4 py-3 text-right">
-                      <TerminPayForm terminId={t.id} />
+                      {(() => {
+                        const kunci = alasanKunci(t)
+                        return kunci ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-500">
+                            <Lock size={12} /> {kunci}
+                          </span>
+                        ) : (
+                          <TerminPayForm terminId={t.id} />
+                        )
+                      })()}
                     </td>
                   </tr>
                 )

@@ -1,0 +1,172 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { createClient } from '@/lib/supabase/server'
+import { rekapPerAhsp, satuanSetara, TIPE_INFO, type MarkUkur, type Titik, type TipeUkur } from '@/lib/takeoff-ukur'
+
+type Hasil<T = undefined> = ({ ok: true } & (T extends undefined ? object : { data: T })) | { ok: false; error: string }
+
+export type SheetRow = {
+  id: string
+  name: string
+  image_url: string
+  width: number
+  height: number
+  px_per_m: number | null
+  sort_order: number
+}
+
+export type MarkRow = {
+  id: string
+  sheet_id: string
+  tipe: TipeUkur
+  label: string
+  warna: string
+  points: Titik[]
+  tinggi: number | null
+  tebal: number | null
+  pengurang: number
+  ahsp_item_id: string | null
+}
+
+export async function tambahLembar(
+  projectId: string,
+  lembar: { name: string; image_url: string; width: number; height: number }[],
+): Promise<Hasil<SheetRow[]>> {
+  if (lembar.length === 0) return { ok: false, error: 'Tidak ada gambar.' }
+  const supabase = await createClient()
+  const { count } = await supabase.from('takeoff_sheets').select('*', { count: 'exact', head: true }).eq('project_id', projectId)
+  const { data, error } = await supabase
+    .from('takeoff_sheets')
+    .insert(
+      lembar.map((l, i) => ({
+        project_id: projectId,
+        name: l.name.slice(0, 120) || `Lembar ${(count ?? 0) + i + 1}`,
+        image_url: l.image_url,
+        width: Math.round(l.width),
+        height: Math.round(l.height),
+        sort_order: (count ?? 0) + i,
+      })),
+    )
+    .select('id, name, image_url, width, height, px_per_m, sort_order')
+  if (error) return { ok: false, error: error.message }
+  revalidatePath(`/projects/${projectId}/takeoff`)
+  return { ok: true, data: (data ?? []) as SheetRow[] }
+}
+
+export async function ubahLembar(projectId: string, sheetId: string, f: { name?: string; px_per_m?: number | null; kalibrasi?: unknown }): Promise<Hasil> {
+  const supabase = await createClient()
+  const upd: Record<string, unknown> = {}
+  if (f.name !== undefined) upd.name = f.name.trim().slice(0, 120) || 'Lembar'
+  if (f.px_per_m !== undefined) {
+    if (f.px_per_m !== null && !(f.px_per_m > 0)) return { ok: false, error: 'Skala tidak valid.' }
+    upd.px_per_m = f.px_per_m
+    upd.kalibrasi = f.kalibrasi ?? null
+  }
+  const { error } = await supabase.from('takeoff_sheets').update(upd).eq('id', sheetId).eq('project_id', projectId)
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
+}
+
+export async function hapusLembar(projectId: string, sheetId: string): Promise<Hasil> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('takeoff_sheets').delete().eq('id', sheetId).eq('project_id', projectId)
+  if (error) return { ok: false, error: error.message }
+  revalidatePath(`/projects/${projectId}/takeoff`)
+  return { ok: true }
+}
+
+export async function simpanMark(projectId: string, m: Omit<MarkRow, 'id'> & { id?: string }): Promise<Hasil<MarkRow>> {
+  const info = TIPE_INFO[m.tipe]
+  if (!info) return { ok: false, error: 'Tipe ukur tidak dikenal.' }
+  const pts = (m.points ?? []).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }))
+  if (pts.length < info.minTitik) return { ok: false, error: `${info.label} butuh minimal ${info.minTitik} titik.` }
+  const row = {
+    sheet_id: m.sheet_id,
+    project_id: projectId,
+    tipe: m.tipe,
+    label: (m.label ?? '').slice(0, 120),
+    warna: /^#[0-9a-f]{6}$/i.test(m.warna) ? m.warna : info.warna,
+    points: pts,
+    tinggi: m.tinggi != null && Number(m.tinggi) > 0 ? Number(m.tinggi) : null,
+    tebal: m.tebal != null && Number(m.tebal) > 0 ? Number(m.tebal) : null,
+    pengurang: Math.max(0, Number(m.pengurang) || 0),
+    ahsp_item_id: m.ahsp_item_id || null,
+    updated_at: new Date().toISOString(),
+  }
+  const supabase = await createClient()
+  const q = m.id
+    ? supabase.from('takeoff_marks').update(row).eq('id', m.id).eq('project_id', projectId)
+    : supabase.from('takeoff_marks').insert(row)
+  const { data, error } = await q.select('id, sheet_id, tipe, label, warna, points, tinggi, tebal, pengurang, ahsp_item_id').single()
+  if (error || !data) return { ok: false, error: error?.message ?? 'Gagal menyimpan ukuran' }
+  return { ok: true, data: data as MarkRow }
+}
+
+export async function hapusMark(projectId: string, id: string): Promise<Hasil> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('takeoff_marks').delete().eq('id', id).eq('project_id', projectId)
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
+}
+
+/**
+ * Kirim hasil ukur ke RAB: satu baris per item AHSP. Dikirim ulang = DIPERBARUI
+ * (baris ber-`dari_takeoff`), bukan digandakan. Baris RAB lain tidak disentuh.
+ */
+export async function kirimKeRab(projectId: string): Promise<Hasil<{ baru: number; diperbarui: number; dilewati: string[] }>> {
+  const supabase = await createClient()
+  const [{ data: sheets }, { data: marks }] = await Promise.all([
+    supabase.from('takeoff_sheets').select('id, px_per_m').eq('project_id', projectId),
+    supabase.from('takeoff_marks').select('id, sheet_id, tipe, label, points, tinggi, tebal, pengurang, ahsp_item_id').eq('project_id', projectId),
+  ])
+  const skala = new Map((sheets ?? []).map((s) => [s.id, s.px_per_m ? Number(s.px_per_m) : null]))
+  const list = (marks ?? []) as (MarkUkur & { sheet_id: string })[]
+  const rekap = rekapPerAhsp(list, (m) => skala.get((m as MarkUkur & { sheet_id: string }).sheet_id) ?? null)
+  if (rekap.length === 0) return { ok: false, error: 'Belum ada ukuran yang ditautkan ke item AHSP.' }
+
+  const { data: ahsp } = await supabase
+    .from('ahsp_items')
+    .select('id, name, unit, unit_price, tkdn_percent, ahsp_categories(name)')
+    .in('id', rekap.map((r) => r.ahsp_item_id))
+  const { data: lama } = await supabase.from('rab_items').select('id, ahsp_item_id').eq('project_id', projectId).eq('dari_takeoff', true)
+  const { count } = await supabase.from('rab_items').select('*', { count: 'exact', head: true }).eq('project_id', projectId)
+
+  let baru = 0
+  let diperbarui = 0
+  const dilewati: string[] = []
+  let urut = count ?? 0
+  for (const r of rekap) {
+    const a = (ahsp ?? []).find((x) => x.id === r.ahsp_item_id) as
+      | { id: string; name: string; unit: string; unit_price: number; tkdn_percent: number; ahsp_categories: { name: string } | null }
+      | undefined
+    if (!a) continue
+    if (satuanSetara(a.unit) !== satuanSetara(r.satuanUkur)) {
+      dilewati.push(`${a.name}: satuan AHSP "${a.unit}" ≠ hasil ukur "${r.satuanUkur}"`)
+      continue
+    }
+    const ada = (lama ?? []).find((x) => x.ahsp_item_id === a.id)
+    if (ada) {
+      const { error } = await supabase.from('rab_items').update({ volume: r.volume, updated_at: new Date().toISOString() }).eq('id', ada.id)
+      if (!error) diperbarui++
+    } else {
+      const { error } = await supabase.from('rab_items').insert({
+        project_id: projectId,
+        ahsp_item_id: a.id,
+        section: a.ahsp_categories?.name ?? 'Take-off',
+        name: a.name,
+        unit: a.unit,
+        volume: r.volume,
+        unit_price: a.unit_price,
+        tkdn_percent: a.tkdn_percent ?? 0,
+        sort_order: urut++,
+        notes: `Dari take-off visual (${r.jumlahMark} ukuran)`,
+        dari_takeoff: true,
+      })
+      if (!error) baru++
+    }
+  }
+  revalidatePath(`/projects/${projectId}`)
+  revalidatePath(`/projects/${projectId}/harga`)
+  return { ok: true, data: { baru, diperbarui, dilewati } }
+}

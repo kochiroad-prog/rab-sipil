@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { notifyWa, rp } from '@/lib/wa-notify'
+import { periksaUangKeluar } from '@/lib/eksekusi-data'
 
 function strOrNull(formData: FormData, key: string) {
   const v = String(formData.get(key) ?? '').trim()
@@ -59,6 +60,12 @@ export async function payPurchaseOrders(formData: FormData) {
   const totalAmount = Number(formData.get('total_amount') ?? 0)
   const proofUrl = strOrNull(formData, 'proof_url')
   const note = strOrNull(formData, 'note')
+
+  const { data: poRows } = await supabase.from('purchase_orders').select('project_id, status').in('id', poIdsRaw)
+  if (!poRows || poRows.length !== poIdsRaw.length) throw new Error('Sebagian PO tidak ditemukan.')
+  if (poRows.some((p) => p.status === 'paid' || p.status === 'cancelled')) throw new Error('Ada PO yang sudah dibayar atau dibatalkan.')
+  const gerbang = await periksaUangKeluar(supabase, poRows.map((p) => p.project_id))
+  if (!gerbang.ok) throw new Error(gerbang.alasan)
 
   const { data: payment, error } = await supabase
     .from('purchase_payments')
