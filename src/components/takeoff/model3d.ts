@@ -410,6 +410,10 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
           g.add(panel)
         }
         sepanjang(pts, Math.max(0.5, p.jarak_tiang || 2.4), (x, z) => tiang(THREE, g, bahan.logam, x, z, H + 0.15, 0.06))
+      } else if (kunci === 'tangga_beton' || kunci === 'tangga_besi') {
+        tanggaLurus(THREE, g, bahan, pts, p, kunci === 'tangga_beton')
+      } else if (kunci === 'railing') {
+        railing(THREE, g, bahan, pts.map((q) => ({ x: q.x, y: 0, z: q.z })), p.tinggi || 1)
       } else if (kunci === 'kanstin') {
         for (let i = 1; i < pts.length; i++) kotakSepanjang(g, pts[i - 1], pts[i], 0.1, 0, 0.15, bahan.beton, 0.1)
       } else if (kunci === 'saluran') {
@@ -601,6 +605,9 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
               daun.position.set(dx * t, dy * t, dz * t)
               benda.add(daun)
             }
+            benda.position.set(w.x, 0, w.z)
+          } else if (kunci === 'tangga_putar') {
+            tanggaPutar(THREE, benda, bahan, p.diameter || 1.6, p.tinggi_naik || 3.5, p.optrede || 0.2, p.putaran || 360)
             benda.position.set(w.x, 0, w.z)
           } else if (kunci === 'lampu_taman') {
             const tiangL = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1, 12), bahan.besiGelap)
@@ -841,4 +848,137 @@ function modelBukaan(
   g.position.set(x, 0, z)
   g.rotation.y = rotY
   return g
+}
+
+/** Railing: tiang tiap ±1 m + pegangan atas + rel tengah, mengikuti titik 3D (boleh miring). */
+function railing(THREE: T, g: THREEType.Group, bahan: Bahan, jalur: { x: number; y: number; z: number }[], tinggi: number) {
+  for (let i = 1; i < jalur.length; i++) {
+    const a = jalur[i - 1]
+    const b = jalur[i]
+    const L = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
+    if (L < 1e-3) continue
+    const n = Math.max(1, Math.round(L / 1))
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+      const x = a.x + ((b.x - a.x) * k) / n
+      const y = a.y + ((b.y - a.y) * k) / n
+      const z = a.z + ((b.z - a.z) * k) / n
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, tinggi, 8), bahan.besiGelap)
+      t.position.set(x, y + tinggi / 2, z)
+      g.add(t)
+    }
+    for (const [h, r] of [[tinggi, 0.03], [tinggi * 0.5, 0.012]] as const) {
+      const rel = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(a.x, a.y + h, a.z), new THREE.Vector3(b.x, b.y + h, b.z)), 2, r, 8, false),
+        h === tinggi ? bahan.kusen : bahan.besiGelap,
+      )
+      g.add(rel)
+    }
+  }
+}
+
+/**
+ * Tangga lurus/berbelok dari garis as: anak tangga dibagi rata sepanjang garis
+ * (panjang datar), naik setinggi optrede tiap anak tangga sampai tinggi naik.
+ * Beton: tiap anak tangga balok padat sampai bawah pelat miring. Besi: dua ibu
+ * tangga miring + papan injakan.
+ */
+function tanggaLurus(THREE: T, g: THREEType.Group, bahan: Bahan, pts: { x: number; z: number }[], p: Record<string, number>, beton: boolean) {
+  const H = p.tinggi_naik || 3.5
+  const b = p.lebar || 1
+  const n = Math.max(2, Math.ceil(H / Math.max(0.1, p.optrede || 0.17)))
+  const o = H / n
+  const seg = pts.slice(1).map((q, i) => ({ a: pts[i], b: q, L: Math.hypot(q.x - pts[i].x, q.z - pts[i].z) }))
+  const total = seg.reduce((t, x) => t + x.L, 0)
+  if (total < 0.1) return
+  const a = total / n
+  const titikDi = (d: number) => {
+    let sisa = d
+    for (const s of seg) {
+      if (sisa <= s.L || s === seg[seg.length - 1]) {
+        const t = s.L > 0 ? Math.min(1, sisa / s.L) : 0
+        return { x: s.a.x + (s.b.x - s.a.x) * t, z: s.a.z + (s.b.z - s.a.z) * t, sudut: Math.atan2(s.b.z - s.a.z, s.b.x - s.a.x) }
+      }
+      sisa -= s.L
+    }
+    return { x: pts[0].x, z: pts[0].z, sudut: 0 }
+  }
+  const tebal = p.tebal_pelat || 0.12
+  for (let i = 0; i < n; i++) {
+    const c = titikDi((i + 0.5) * a)
+    const atas = (i + 1) * o
+    const bawah = beton ? Math.max(0, i * o - tebal - o) : atas - 0.04
+    const m = new THREE.Mesh(new THREE.BoxGeometry(a + 0.01, atas - bawah, b), beton ? bahan.beton : bahan.daun)
+    m.position.set(c.x, (atas + bawah) / 2, c.z)
+    m.rotation.y = -c.sudut
+    m.castShadow = m.receiveShadow = true
+    g.add(m)
+  }
+  // jalur 3D (untuk ibu tangga & railing): naik linear sepanjang garis
+  let jarak = 0
+  const jalur = [{ x: pts[0].x, y: 0, z: pts[0].z }]
+  for (const s of seg) {
+    jarak += s.L
+    jalur.push({ x: s.b.x, y: (jarak / total) * H, z: s.b.z })
+  }
+  if (!beton) {
+    for (const sisi of [-1, 1]) {
+      for (let i = 1; i < jalur.length; i++) {
+        const A = jalur[i - 1]
+        const B = jalur[i]
+        const sud = Math.atan2(B.z - A.z, B.x - A.x)
+        const nx = -Math.sin(sud) * (b / 2) * sisi
+        const nz = Math.cos(sud) * (b / 2) * sisi
+        const L = Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z)
+        const st = new THREE.Mesh(new THREE.BoxGeometry(L, 0.18, 0.06), bahan.besiGelap)
+        st.position.set((A.x + B.x) / 2 + nx, (A.y + B.y) / 2 + 0.06, (A.z + B.z) / 2 + nz)
+        st.rotation.order = 'YXZ'
+        st.rotation.y = -sud
+        st.rotation.z = Math.atan2(B.y - A.y, Math.hypot(B.x - A.x, B.z - A.z))
+        st.castShadow = true
+        g.add(st)
+      }
+    }
+  }
+  const sisiRailing = Math.round(p.sisi_railing ?? 1)
+  for (const sisi of sisiRailing >= 2 ? [-1, 1] : sisiRailing === 1 ? [1] : []) {
+    railing(
+      THREE,
+      g,
+      bahan,
+      jalur.map((q, i) => {
+        const ref = jalur[Math.min(i + 1, jalur.length - 1)]
+        const prev = jalur[Math.max(i - 1, 0)]
+        const sud = Math.atan2(ref.z - prev.z, ref.x - prev.x)
+        return { x: q.x - Math.sin(sud) * (b / 2 - 0.05) * sisi, y: q.y, z: q.z + Math.cos(sud) * (b / 2 - 0.05) * sisi }
+      }),
+      0.9,
+    )
+  }
+}
+
+/** Tangga putar: tiang pusat, anak tangga baji berputar, railing heliks di tepi luar. */
+function tanggaPutar(THREE: T, g: THREEType.Object3D, bahan: Bahan, d: number, H: number, opt: number, putaran: number) {
+  const r = d / 2
+  const n = Math.max(4, Math.ceil(H / Math.max(0.1, opt)))
+  const o = H / n
+  const langkahSudut = ((putaran * Math.PI) / 180) / n
+  const tiang = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, H + 1, 16), bahan.besiGelap)
+  tiang.position.y = (H + 1) / 2
+  g.add(tiang)
+  for (let i = 0; i < n; i++) {
+    const sud = i * langkahSudut
+    const baji = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.05, 16, 1, false, 0, langkahSudut * 1.05), bahan.logam)
+    baji.position.y = (i + 1) * o
+    baji.rotation.y = sud
+    baji.castShadow = true
+    g.add(baji)
+  }
+  const titik: InstanceType<typeof THREE.Vector3>[] = []
+  for (let i = 0; i <= n * 4; i++) {
+    const t = i / (n * 4)
+    const sud = t * ((putaran * Math.PI) / 180) + langkahSudut / 2
+    // CylinderGeometry: theta 0 ada di +Z, berputar ke +X
+    titik.push(new THREE.Vector3(Math.sin(sud) * (r - 0.05), t * H + 0.95, Math.cos(sud) * (r - 0.05)))
+  }
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(titik), n * 6, 0.025, 8, false), bahan.kusen))
 }

@@ -26,6 +26,7 @@ export type KategoriKey =
   | 'finishing'
   | 'pagar'
   | 'taman'
+  | 'tangga'
 
 export const KATEGORI: { key: KategoriKey; label: string; warna: string; ikon: string; ringkas: string }[] = [
   { key: 'persiapan', label: 'Persiapan', warna: '#64748b', ikon: 'flag', ringkas: 'Bouwplank, pagar sementara, pembersihan' },
@@ -40,6 +41,7 @@ export const KATEGORI: { key: KategoriKey; label: string; warna: string; ikon: s
   { key: 'elektrikal', label: 'Elektrikal', warna: '#ca8a04', ikon: 'zap', ringkas: 'Titik lampu, stop kontak, kabel, panel' },
   { key: 'mekanikal', label: 'Mekanikal', warna: '#be123c', ikon: 'fan', ringkas: 'AC, pompa, exhaust' },
   { key: 'finishing', label: 'Finishing', warna: '#9333ea', ikon: 'brush', ringkas: 'Cat, waterproofing, pelapis' },
+  { key: 'tangga', label: 'Tangga', warna: '#a16207', ikon: 'stairs', ringkas: 'Tangga beton, tangga putar, tangga besi/kayu, railing' },
   { key: 'pagar', label: 'Pagar', warna: '#475569', ikon: 'fence', ringkas: 'Pagar tembok, besi/hollow, BRC, kolom & pintu pagar' },
   { key: 'taman', label: 'Taman & lansekap', warna: '#15803d', ikon: 'tree', ringkas: 'Rumput, paving, pohon, kanstin, saluran, kolam, lampu taman' },
 ]
@@ -788,6 +790,178 @@ export const PRESET: PresetDef[] = [
       { kunci: 'titik', label: 'Instalasi titik lampu taman', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['instalasi', 'lampu', 'taman'], ['lampu', 'luar']] },
     ],
   },
+  // ---------------- Tangga ----------------
+  {
+    key: 'tangga_beton',
+    kategori: 'tangga',
+    label: 'Tangga beton',
+    deskripsi: 'Telusuri as tangga dari anak tangga pertama ke atas. Belokan/bordes = titik tambahan. Panjang garis = panjang datar tangga.',
+    tipe: 'panjang',
+    params: [
+      { key: 'tinggi_naik', label: 'Tinggi naik (lantai ke lantai)', satuan: 'm', awal: 3.5, langkah: 0.05 },
+      { key: 'lebar', label: 'Lebar tangga', satuan: 'm', awal: 1, langkah: 0.05 },
+      { key: 'optrede', label: 'Tinggi anak tangga (optrede)', satuan: 'm', awal: 0.17, langkah: 0.01 },
+      { key: 'tebal_pelat', label: 'Tebal pelat tangga', satuan: 'm', awal: 0.12, langkah: 0.01 },
+      { key: 'sisi_railing', label: 'Sisi railing (0/1/2)', satuan: '', awal: 1, langkah: 1 },
+    ],
+    turunan: [
+      {
+        kunci: 'beton',
+        label: 'Beton tangga (pelat + anak tangga)',
+        satuan: 'm³',
+        teks: 'lebar × (tebal × √(L² + H²) + L × optrede ÷ 2)',
+        rumus: (g, p) => p.lebar * (p.tebal_pelat * Math.hypot(g.panjang, p.tinggi_naik) + (g.panjang * p.optrede) / 2),
+        cari: [['beton', 'mutu'], ['beton', 'fc'], ['beton', 'k-225'], ['beton']],
+      },
+      {
+        kunci: 'bekisting',
+        label: 'Bekisting tangga',
+        satuan: 'm²',
+        teks: 'lebar × √(L²+H²) + 2 sisi + tegakan',
+        rumus: (g, p) => {
+          const S = Math.hypot(g.panjang, p.tinggi_naik)
+          const n = Math.ceil(p.tinggi_naik / Math.max(0.1, p.optrede))
+          return p.lebar * S + 2 * (p.tebal_pelat * S + (g.panjang * p.optrede) / 2) + n * p.optrede * p.lebar
+        },
+        cari: [['bekisting', 'tangga'], ['bekisting']],
+      },
+      {
+        kunci: 'besi',
+        label: 'Pembesian tangga (±150 kg/m³)',
+        satuan: 'kg',
+        teks: 'volume beton × 150',
+        rumus: (g, p) => 150 * p.lebar * (p.tebal_pelat * Math.hypot(g.panjang, p.tinggi_naik) + (g.panjang * p.optrede) / 2),
+        cari: [['pembesian'], ['besi', 'beton']],
+      },
+      {
+        kunci: 'keramik',
+        label: 'Keramik injakan + tegakan',
+        satuan: 'm²',
+        teks: '(L + H) × lebar',
+        rumus: (g, p) => (g.panjang + p.tinggi_naik) * p.lebar,
+        cari: [['keramik', 'tangga'], ['granit', 'tangga'], ['keramik']],
+      },
+      {
+        kunci: 'nosing',
+        label: 'Step nosing',
+        satuan: 'm',
+        teks: 'jumlah anak tangga × lebar',
+        rumus: (g, p) => Math.ceil(p.tinggi_naik / Math.max(0.1, p.optrede)) * p.lebar,
+        cari: [['step', 'nosing']],
+      },
+      {
+        kunci: 'railing',
+        label: 'Railing tangga',
+        satuan: 'm',
+        teks: '√(L² + H²) × sisi railing',
+        rumus: (g, p) => Math.hypot(g.panjang, p.tinggi_naik) * Math.max(0, Math.round(p.sisi_railing)),
+        cari: [['railing', 'tangga'], ['railing']],
+      },
+    ],
+  },
+  {
+    key: 'tangga_besi',
+    kategori: 'tangga',
+    label: 'Tangga besi / baja (injakan kayu atau plat)',
+    deskripsi: 'Telusuri as tangga. Dua ibu tangga (stringer) baja + anak tangga papan/plat bordes.',
+    tipe: 'panjang',
+    params: [
+      { key: 'tinggi_naik', label: 'Tinggi naik', satuan: 'm', awal: 3.5, langkah: 0.05 },
+      { key: 'lebar', label: 'Lebar tangga', satuan: 'm', awal: 0.9, langkah: 0.05 },
+      { key: 'optrede', label: 'Tinggi anak tangga', satuan: 'm', awal: 0.18, langkah: 0.01 },
+      { key: 'berat_stringer', label: 'Berat profil ibu tangga', satuan: 'kg/m', awal: 9.36, langkah: 0.1 },
+      { key: 'sisi_railing', label: 'Sisi railing (0/1/2)', satuan: '', awal: 1, langkah: 1 },
+    ],
+    turunan: [
+      {
+        kunci: 'rangka',
+        label: 'Ibu tangga baja (2 batang)',
+        satuan: 'kg',
+        teks: '2 × √(L²+H²) × berat profil',
+        rumus: (g, p) => 2 * Math.hypot(g.panjang, p.tinggi_naik) * p.berat_stringer,
+        cari: [['baja', 'profil'], ['besi', 'profil'], ['rangka', 'baja'], ['baja']],
+      },
+      {
+        kunci: 'injakan',
+        label: 'Anak tangga (papan / plat bordes)',
+        satuan: 'm²',
+        teks: 'L × lebar',
+        rumus: (g, p) => g.panjang * p.lebar,
+        cari: [['plat', 'bordes'], ['papan'], ['kayu']],
+      },
+      {
+        kunci: 'railing',
+        label: 'Railing tangga',
+        satuan: 'm',
+        teks: '√(L² + H²) × sisi railing',
+        rumus: (g, p) => Math.hypot(g.panjang, p.tinggi_naik) * Math.max(0, Math.round(p.sisi_railing)),
+        cari: [['railing', 'tangga'], ['railing']],
+      },
+      {
+        kunci: 'cat',
+        label: 'Cat besi tangga',
+        satuan: 'm²',
+        teks: '2 × √(L²+H²) × 0,3 + railing × 0,25',
+        rumus: (g, p) => {
+          const S = Math.hypot(g.panjang, p.tinggi_naik)
+          return 2 * S * 0.3 + S * Math.max(0, Math.round(p.sisi_railing)) * 0.25
+        },
+        cari: [['cat', 'besi'], ['meni']],
+      },
+    ],
+  },
+  {
+    key: 'tangga_putar',
+    kategori: 'tangga',
+    label: 'Tangga putar (spiral)',
+    deskripsi: 'Klik titik pusat tiang tangga putar.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'diameter', label: 'Diameter', satuan: 'm', awal: 1.6, langkah: 0.1 },
+      { key: 'tinggi_naik', label: 'Tinggi naik', satuan: 'm', awal: 3.5, langkah: 0.05 },
+      { key: 'optrede', label: 'Tinggi anak tangga', satuan: 'm', awal: 0.2, langkah: 0.01 },
+      { key: 'putaran', label: 'Putaran', satuan: '°', awal: 360, langkah: 15 },
+    ],
+    turunan: [
+      { kunci: 'unit', label: 'Tangga putar (set)', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['tangga', 'putar'], ['tangga', 'spiral'], ['tangga']] },
+      {
+        kunci: 'anak',
+        label: 'Anak tangga',
+        satuan: 'bh',
+        teks: 'n × tinggi ÷ optrede',
+        rumus: (g, p) => g.n * Math.ceil(p.tinggi_naik / Math.max(0.1, p.optrede)),
+        cari: [['anak', 'tangga']],
+      },
+      {
+        kunci: 'railing',
+        label: 'Railing spiral',
+        satuan: 'm',
+        teks: 'n × √((π·d·putaran/360)² + H²)',
+        rumus: (g, p) => g.n * Math.hypot((Math.PI * p.diameter * p.putaran) / 360, p.tinggi_naik),
+        cari: [['railing', 'tangga'], ['railing']],
+      },
+      {
+        kunci: 'cat',
+        label: 'Cat besi tangga putar',
+        satuan: 'm²',
+        teks: 'n × (anak tangga × r × 0,3 × 2 + tiang)',
+        rumus: (g, p) => g.n * (Math.ceil(p.tinggi_naik / Math.max(0.1, p.optrede)) * (p.diameter / 2) * 0.3 * 2 + Math.PI * 0.15 * p.tinggi_naik),
+        cari: [['cat', 'besi'], ['meni']],
+      },
+    ],
+  },
+  {
+    key: 'railing',
+    kategori: 'tangga',
+    label: 'Railing / balkon',
+    deskripsi: 'Telusuri railing balkon, void, atau tepi dak.',
+    tipe: 'panjang',
+    params: [{ key: 'tinggi', label: 'Tinggi railing', satuan: 'm', awal: 1, langkah: 0.05 }],
+    turunan: [
+      { kunci: 'railing', label: 'Railing besi pengaman', satuan: 'm', teks: 'panjang', rumus: (g) => g.panjang, cari: [['railing', 'besi', 'pengaman'], ['railing']] },
+      { kunci: 'cat', label: 'Cat besi railing', satuan: 'm²', teks: 'panjang × tinggi × 0,5', rumus: (g, p) => g.panjang * p.tinggi * 0.5, cari: [['cat', 'besi']] },
+    ],
+  },
 ]
 
 export const PRESET_BY_KEY = new Map(PRESET.map((p) => [p.key, p]))
@@ -922,4 +1096,35 @@ export function bukaanMark(m: MarkPustaka): number {
   if (preset.key === 'jendela') return n * p.lebar_jendela * p.tinggi_jendela
   if (preset.key === 'boven') return n * p.lebar_bv * p.tinggi_bv
   return 0
+}
+
+/**
+ * Tinggi yang bisa "ditarik" di 3D. Satu daftar urutan kunci supaya dinding,
+ * kolom, pagar, tangga, pondasi semuanya pakai pegangan yang sama.
+ * Mengembalikan kunci parameter (atau kolom) yang menyimpan tingginya.
+ */
+const KUNCI_TINGGI = ['tinggi_kolom', 'tinggi', 'tinggi_naik', 'tinggi_pondasi', 'dalam', 'kedalaman']
+
+export function kunciTinggi(m: MarkPustaka): string | null {
+  if (m.tipe === 'dinding') return 'tinggi'
+  const pr = m.preset ? PRESET_BY_KEY.get(m.preset) : undefined
+  if (!pr) return null
+  return KUNCI_TINGGI.find((k) => pr.params.some((d) => d.key === k)) ?? null
+}
+
+export function nilaiTinggi(m: MarkPustaka): number | null {
+  const k = kunciTinggi(m)
+  if (!k) return null
+  if (m.tipe === 'dinding') return Number(m.tinggi) || 3
+  const pr = PRESET_BY_KEY.get(m.preset!)!
+  return paramEfektif(m, pr)[k] ?? null
+}
+
+/** Salinan ukuran dengan tinggi baru — kolom tabel bila kuncinya kolom, selain itu di params. */
+export function denganTinggi<T extends MarkPustaka>(m: T, nilai: number): T {
+  const k = kunciTinggi(m)
+  if (!k) return m
+  const v = Math.round(Math.max(0.05, nilai) * 100) / 100
+  if (PARAM_KOLOM[k] === 'tinggi') return { ...m, tinggi: v }
+  return { ...m, params: { ...(m.params ?? {}), [k]: v } }
 }

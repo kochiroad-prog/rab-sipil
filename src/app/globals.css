@@ -262,3 +262,10 @@ svg.lucide {
     max-width: 100%;
   }
 }
+
+/* Selama menyeret di bingkai take-off: tidak ada seleksi teks & halaman tidak memantul/bergulir. */
+body.sedang-menyeret {
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+}

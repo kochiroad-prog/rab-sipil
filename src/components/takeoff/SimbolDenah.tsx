@@ -25,6 +25,21 @@ export function SimbolTitik({ preset, x, y, s, warna, aktif, sudut = 0, lebarPx 
   const isi = { fill: warna, stroke: 'none' }
   const latar = <circle r={13} fill="#fff" fillOpacity={0.92} stroke={aktif ? '#fd6701' : warna} strokeWidth={aktif ? 2.5 : 1} vectorEffect="non-scaling-stroke" />
 
+  if (preset === 'tangga_putar' && lebarPx && lebarPx > 6) {
+    const r = lebarPx / 2
+    return (
+      <g transform={`translate(${x} ${y})`}>
+        <circle r={r} fill="#fff" fillOpacity={0.85} stroke={warna} strokeWidth={aktif ? 2.6 : 1.6} vectorEffect="non-scaling-stroke" />
+        {Array.from({ length: 12 }, (_, i) => {
+          const a = (i / 12) * Math.PI * 2
+          return <line key={i} x1={Math.cos(a) * r * 0.12} y1={Math.sin(a) * r * 0.12} x2={Math.cos(a) * r} y2={Math.sin(a) * r} stroke={warna} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        })}
+        <circle r={r * 0.12} fill={warna} />
+        <path d={`M ${r * 0.55} 0 A ${r * 0.55} ${r * 0.55} 0 1 1 0 ${-r * 0.55}`} fill="none" stroke={warna} strokeWidth={1.8} vectorEffect="non-scaling-stroke" markerEnd="" />
+      </g>
+    )
+  }
+
   // Pintu & jendela digambar selebar ukuran nyatanya bila skala diketahui.
   if ((preset === 'pintu' || preset === 'jendela' || preset === 'boven') && lebarPx && lebarPx > 4) {
     const w = lebarPx
@@ -233,6 +248,8 @@ export function gayaGaris(preset: string | null | undefined): { dash?: string; l
       return { dash: '4 3', lebar: 4 }
     case 'kanstin':
       return { lebar: 3 }
+    case 'railing':
+      return { dash: '2 3', lebar: 4 }
     case 'saluran':
       return { dash: '14 4', lebar: 5, ganda: true }
     case 'sloof':
@@ -279,4 +296,75 @@ export function LegendaSimbol({ items }: { items: { preset: string; label: strin
       ))}
     </div>
   )
+}
+
+/**
+ * Simbol tangga di denah: badan tangga selebar ukurannya, garis anak tangga
+ * tegak lurus arah naik, dan panah "naik" di ujung atas — seperti gambar kerja.
+ */
+export function GarisTangga({ points, lebarPx, n, warna, aktif, s }: { points: { x: number; y: number }[]; lebarPx: number; n: number; warna: string; aktif?: boolean; s: number }) {
+  if (points.length < 2 || lebarPx <= 0) return null
+  const seg = points.slice(1).map((q, i) => ({ a: points[i], b: q, L: Math.hypot(q.x - points[i].x, q.y - points[i].y) }))
+  const total = seg.reduce((t, x) => t + x.L, 0)
+  if (total <= 0) return null
+  const w = lebarPx / 2
+  const garis: string[] = []
+  const tepi: string[] = []
+  for (const sg of seg) {
+    const ux = (sg.b.x - sg.a.x) / (sg.L || 1)
+    const uy = (sg.b.y - sg.a.y) / (sg.L || 1)
+    const nx = -uy * w
+    const ny = ux * w
+    tepi.push(`M ${sg.a.x + nx} ${sg.a.y + ny} L ${sg.b.x + nx} ${sg.b.y + ny} M ${sg.a.x - nx} ${sg.a.y - ny} L ${sg.b.x - nx} ${sg.b.y - ny}`)
+  }
+  const a = total / Math.max(1, n)
+  for (let i = 0; i <= n; i++) {
+    let d = i * a
+    for (const sg of seg) {
+      if (d <= sg.L + 1e-6) {
+        const t = sg.L ? d / sg.L : 0
+        const x = sg.a.x + (sg.b.x - sg.a.x) * t
+        const y = sg.a.y + (sg.b.y - sg.a.y) * t
+        const nx = (-(sg.b.y - sg.a.y) / (sg.L || 1)) * w
+        const ny = ((sg.b.x - sg.a.x) / (sg.L || 1)) * w
+        garis.push(`M ${x + nx} ${y + ny} L ${x - nx} ${y - ny}`)
+        break
+      }
+      d -= sg.L
+    }
+  }
+  const last = seg[seg.length - 1]
+  const ux = (last.b.x - last.a.x) / (last.L || 1)
+  const uy = (last.b.y - last.a.y) / (last.L || 1)
+  const k = 14 / s
+  return (
+    <g>
+      <path d={tepi.join(' ')} stroke={warna} strokeWidth={aktif ? 3 : 2} vectorEffect="non-scaling-stroke" fill="none" />
+      <path d={garis.join(' ')} stroke={warna} strokeOpacity={0.75} strokeWidth={1} vectorEffect="non-scaling-stroke" fill="none" />
+      <polyline points={points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={warna} strokeWidth={1.4} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+      <path
+        d={`M ${last.b.x} ${last.b.y} L ${last.b.x - ux * k - uy * k * 0.6} ${last.b.y - uy * k + ux * k * 0.6} L ${last.b.x - ux * k + uy * k * 0.6} ${last.b.y - uy * k - ux * k * 0.6} Z`}
+        fill={warna}
+      />
+      <text x={points[0].x} y={points[0].y} dy={-6 / s} fontSize={10 / s} fontWeight={700} fill={warna} stroke="#fff" strokeWidth={3 / s} paintOrder="stroke" textAnchor="middle">
+        naik
+      </text>
+    </g>
+  )
+}
+
+/** Lebar badan tangga (px) & jumlah anak tangga untuk simbol denah. */
+export function ukuranTangga2d(m: { preset?: string | null; params?: Record<string, number> | null }, ppm: number | null) {
+  if (!ppm || (m.preset !== 'tangga_beton' && m.preset !== 'tangga_besi')) return null
+  const pr = PRESET_BY_KEY.get(m.preset)
+  if (!pr) return null
+  const p = paramEfektif(m as MarkPustaka, pr)
+  return { lebarPx: (p.lebar || 1) * ppm, n: Math.max(2, Math.ceil((p.tinggi_naik || 3.5) / Math.max(0.1, p.optrede || 0.17))) }
+}
+
+/** Diameter tangga putar (px). */
+export function diameterTanggaPutar(m: { preset?: string | null; params?: Record<string, number> | null }, ppm: number | null) {
+  if (!ppm || m.preset !== 'tangga_putar') return undefined
+  const pr = PRESET_BY_KEY.get('tangga_putar')!
+  return (paramEfektif(m as MarkPustaka, pr).diameter || 1.6) * ppm
 }

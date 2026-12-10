@@ -12,8 +12,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { TIPE_INFO, ukur } from '@/lib/takeoff-ukur'
 import { PRESET_BY_KEY, kontribusiMark, type MarkPustaka } from '@/lib/takeoff-pustaka'
 import { posisiBukaan2d } from '@/lib/takeoff-bukaan'
+import { aturLabel } from '@/lib/takeoff-label'
 import { buatPdf, type Perusahaan } from '@/lib/pdf-gostruc'
-import { SimbolTitik, gayaGaris, lebarBukaan } from './SimbolDenah'
+import { GarisTangga, SimbolTitik, diameterTanggaPutar, gayaGaris, lebarBukaan, ukuranTangga2d } from './SimbolDenah'
 
 export type MarkEkspor = MarkPustaka & { warna: string; sheet_id: string }
 export type LembarEkspor = { id: string; name: string; image_url: string; width: number; height: number; px_per_m: number | null; lantai: number; peran: string }
@@ -49,8 +50,6 @@ function LapisanEkspor({ lembar, marks, s }: { lembar: LembarEkspor; marks: Mark
       {marks.map((m) => {
         const info = TIPE_INFO[m.tipe]
         const pts = m.points.map((p) => `${p.x},${p.y}`).join(' ')
-        const h = ukur(m, ppm)
-        const [cx, cy] = posLabel(m.tipe, m.points)
         const gg = gayaGaris(m.preset)
         const lebarGaris = (gg.ganda ? gg.lebar + 3 : gg.lebar) / s
         return (
@@ -58,8 +57,10 @@ function LapisanEkspor({ lembar, marks, s }: { lembar: LembarEkspor; marks: Mark
             {m.tipe === 'jumlah' ? (
               m.points.map((p, i) => {
                 const b = bukaan.get(`${m.id}:${i}`)
-                return <SimbolTitik key={i} preset={m.preset} x={b?.x ?? p.x} y={b?.y ?? p.y} s={s} warna={m.warna} sudut={b?.sudut} lebarPx={b?.lebarPx} />
+                return <SimbolTitik key={i} preset={m.preset} x={b?.x ?? p.x} y={b?.y ?? p.y} s={s} warna={m.warna} sudut={b?.sudut} lebarPx={b?.lebarPx ?? diameterTanggaPutar(m, ppm)} />
               })
+            ) : ukuranTangga2d(m, ppm) ? (
+              <GarisTangga points={m.points} {...ukuranTangga2d(m, ppm)!} warna={m.warna} s={s} />
             ) : info.poligon ? (
               <polygon points={pts} fill={m.warna} fillOpacity={0.18} stroke={m.warna} strokeWidth={2.5 / s} />
             ) : (
@@ -68,21 +69,46 @@ function LapisanEkspor({ lembar, marks, s }: { lembar: LembarEkspor; marks: Mark
                 {gg.ganda && <polyline points={pts} fill="none" stroke="#fff" strokeOpacity={0.85} strokeWidth={Math.max(1.5, gg.lebar - 3) / s} strokeLinejoin="round" />}
               </>
             )}
-            <text
-              x={cx}
-              y={cy}
-              fontSize={13 / s}
-              textAnchor={m.tipe === 'jumlah' ? 'start' : 'middle'}
-              dominantBaseline="middle"
-              fontWeight={700}
-              fill="#141412"
-              stroke="#fff"
-              strokeWidth={4 / s}
-              paintOrder="stroke"
-            >
-              {m.label} · {fmt(h.nilai)} {h.satuan}
-            </text>
           </g>
+        )
+      })}
+      {/* Label anti-tumpuk: yang muat ditulis lengkap, sisanya lencana nomor (lihat tabel/legenda). */}
+      {aturLabel(
+        marks.map((m, i) => {
+          const h = ukur(m, ppm)
+          const [x, y] = posLabel(m.tipe, m.points)
+          return { id: m.id, x, y, teks: `${m.label} · ${fmt(h.nilai)} ${h.satuan}`, nomor: i + 1, prioritas: (m.tipe === 'jumlah' ? 0 : 1e6) + h.nilai }
+        }),
+        s,
+        { halangan: marks.filter((m) => m.tipe === 'jumlah').flatMap((m) => m.points.map((p) => ({ x: p.x, y: p.y, r: 13 }))), lebarHuruf: 7 },
+      ).map((l) => {
+        const m = marks.find((x) => x.id === l.id)!
+        if (l.mode === 'sembunyi') return null
+        if (l.mode === 'nomor')
+          return (
+            <g key={l.id} transform={`translate(${l.x} ${l.y}) scale(${1 / s})`}>
+              <circle r={10} fill="#fff" stroke={m.warna} strokeWidth={2.2} />
+              <text fontSize={11} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#141412">
+                {l.nomor}
+              </text>
+            </g>
+          )
+        return (
+          <text
+            key={l.id}
+            x={l.x}
+            y={l.y}
+            fontSize={13 / s}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fontWeight={700}
+            fill="#141412"
+            stroke="#fff"
+            strokeWidth={4 / s}
+            paintOrder="stroke"
+          >
+            <tspan fill={m.warna} fontWeight={900}>{l.nomor}</tspan> {l.teks}
+          </text>
         )
       })}
     </svg>
@@ -132,7 +158,7 @@ function rekapBaris(marks: MarkEkspor[], ppm: number | null) {
     const kon = kontribusiMark(m, ppm)
     const pr = m.preset ? PRESET_BY_KEY.get(m.preset) : undefined
     const isi = kon.map((k) => `${k.label} ${fmt(k.volume)} ${k.satuan}`).join(' · ')
-    out.push({ warna: m.warna, label: `${m.label}${pr ? '' : ''}`, isi })
+    out.push({ warna: m.warna, label: `${out.length + 1}. ${m.label}${pr ? '' : ''}`, isi })
   }
   return out
 }
@@ -280,8 +306,9 @@ export async function eksporPdf(o: {
     if (!ms.length) continue
     baris.push({ grup: l.name })
     const ppm = l.px_per_m ? Number(l.px_per_m) : null
-    for (const m of ms)
-      for (const k of kontribusiMark(m, ppm)) baris.push([m.label, k.label, fmt(k.volume), k.satuan, o.ahspNama(k.ahsp_item_id)])
+    ms.forEach((m, i) => {
+      kontribusiMark(m, ppm).forEach((k, j) => baris.push([j === 0 ? `${i + 1}. ${m.label}` : '', k.label, fmt(k.volume), k.satuan, o.ahspNama(k.ahsp_item_id)]))
+    })
   }
 
   await buatPdf({
@@ -295,7 +322,7 @@ export async function eksporPdf(o: {
     gambar,
     tabel: [
       {
-        judul: 'Rekap volume per ukuran',
+        judul: 'Rekap volume per ukuran (nomor = lencana di gambar)',
         kolom: [{ judul: 'Ukuran', lebar: 42 }, { judul: 'Pekerjaan' }, { judul: 'Volume', kanan: true, lebar: 24 }, { judul: 'Sat', lebar: 14 }, { judul: 'Item AHSP' }],
         baris,
         kosong: 'Belum ada ukuran.',

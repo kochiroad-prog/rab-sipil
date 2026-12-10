@@ -258,7 +258,8 @@ export async function buatPdf(d: DokumenPdf) {
       img.src = g.data
     })
     const ruangJudul = (g.judul ? 6 : 0) + (g.keterangan ? 6 : 0)
-    if (g.halamanBaru || y > H - FOOTER_H - 60) {
+    // gambar butuh ruang: kalau sisa halaman kurang dari ±60%, mulai di halaman baru supaya tetap terbaca
+    if (g.halamanBaru || H - FOOTER_H - y < H * 0.6) {
       doc.addPage()
       y = 18
     }

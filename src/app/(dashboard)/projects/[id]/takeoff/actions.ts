@@ -120,12 +120,14 @@ export async function hapusLembar(projectId: string, sheetId: string): Promise<H
 export async function simpanMark(
   projectId: string,
   m: Omit<MarkRow, 'id' | 'kategori' | 'preset' | 'params' | 'tautan'> & Partial<Pick<MarkRow, 'kategori' | 'preset' | 'params' | 'tautan'>> & { id?: string },
+  /** Urungkan hapus: sisipkan lagi dengan id yang SAMA supaya riwayat undo/redo tetap menunjuk baris yang benar. */
+  sisip = false,
 ): Promise<Hasil<MarkRow>> {
   const info = TIPE_INFO[m.tipe]
   if (!info) return { ok: false, error: 'Tipe ukur tidak dikenal.' }
   const pts = (m.points ?? []).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }))
   if (pts.length < info.minTitik) return { ok: false, error: `${info.label} butuh minimal ${info.minTitik} titik.` }
-  const row = {
+  const row: Record<string, unknown> = {
     sheet_id: m.sheet_id,
     project_id: projectId,
     tipe: m.tipe,
@@ -143,12 +145,24 @@ export async function simpanMark(
     updated_at: new Date().toISOString(),
   }
   const supabase = await createClient()
-  const q = m.id
-    ? supabase.from('takeoff_marks').update(row).eq('id', m.id).eq('project_id', projectId)
-    : supabase.from('takeoff_marks').insert(row)
+  const q =
+    m.id && !sisip
+      ? supabase.from('takeoff_marks').update(row).eq('id', m.id).eq('project_id', projectId)
+      : supabase.from('takeoff_marks').insert(m.id && sisip ? { ...row, id: m.id } : row)
   const { data, error } = await q.select(KOLOM_MARK).single()
   if (error || !data) return { ok: false, error: error?.message ?? 'Gagal menyimpan ukuran' }
   return { ok: true, data: data as MarkRow }
+}
+
+/** Banyak ukuran sekaligus (salin dari lantai lain). */
+export async function simpanBanyakMark(projectId: string, rows: Parameters<typeof simpanMark>[1][]): Promise<Hasil<MarkRow[]>> {
+  const out: MarkRow[] = []
+  for (const r of rows.slice(0, 500)) {
+    const h = await simpanMark(projectId, r)
+    if (!h.ok) return { ok: false, error: h.error }
+    out.push(h.data)
+  }
+  return { ok: true, data: out }
 }
 
 export async function hapusMark(projectId: string, id: string): Promise<Hasil> {

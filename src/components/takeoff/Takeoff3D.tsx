@@ -33,7 +33,12 @@ export default function Takeoff3D({
   plafon = false,
   kunciBingkai,
   onApi,
+  tarik,
+  onTarik,
 }: {
+  /** Ukuran terpilih yang tingginya bisa ditarik naik-turun dengan pegangan oranye. */
+  tarik?: { id: string; nilai: number } | null
+  onTarik?: (id: string, nilai: number, selesai: boolean) => void
   lembar: Lembar3D[]
   karpet: Karpet3D | null
   selectedId: string | null
@@ -46,8 +51,10 @@ export default function Takeoff3D({
 }) {
   const mountRef = useRef<HTMLDivElement>(null)
   const apiRef = useRef<{ rebuild: () => void; bingkai: () => void } | null>(null)
-  const dataRef = useRef({ lembar, karpet, selectedId, atap, plafon })
-  dataRef.current = { lembar, karpet, selectedId, atap, plafon }
+  const dataRef = useRef({ lembar, karpet, selectedId, atap, plafon, tarik })
+  dataRef.current = { lembar, karpet, selectedId, atap, plafon, tarik }
+  const onTarikRef = useRef(onTarik)
+  onTarikRef.current = onTarik
   const onSelectRef = useRef(onSelect)
   const onApiRef = useRef(onApi)
   useEffect(() => {
@@ -92,6 +99,36 @@ export default function Takeoff3D({
       const bersama = new Set<unknown>(Object.values(bahan))
       const grup = new THREE.Group()
       scene.add(grup)
+
+      // ---- pegangan tarik tinggi (bola oranye + panah atas-bawah) ----
+      const pegangan = new THREE.Group()
+      const bhnPegang = new THREE.MeshStandardMaterial({ color: '#fd6701', emissive: '#fd6701', emissiveIntensity: 0.35, depthTest: false })
+      const bola = new THREE.Mesh(new THREE.SphereGeometry(0.14, 20, 14), bhnPegang)
+      const panahA = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.2, 14), bhnPegang)
+      panahA.position.y = 0.3
+      const panahB = panahA.clone()
+      panahB.rotation.z = Math.PI
+      panahB.position.y = -0.3
+      pegangan.add(bola, panahA, panahB)
+      pegangan.renderOrder = 999
+      pegangan.traverse((o) => (o.renderOrder = 999))
+      pegangan.visible = false
+      scene.add(pegangan)
+      const pasangPegangan = () => {
+        const t = dataRef.current.tarik
+        pegangan.visible = false
+        if (!t) return
+        let target: InstanceType<typeof THREE.Object3D> | null = null
+        grup.traverse((o) => {
+          if (!target && o.userData.id === t.id) target = o
+        })
+        if (!target) return
+        const box = new THREE.Box3().setFromObject(target)
+        if (box.isEmpty()) return
+        const c = box.getCenter(new THREE.Vector3())
+        pegangan.position.set(c.x, box.max.y + 0.45, c.z)
+        pegangan.visible = true
+      }
 
       // ---- karpet denah (tekstur di-cache per URL) ----
       const teksturCache = new Map<string, InstanceType<typeof THREE.Texture> | null>()
@@ -170,6 +207,7 @@ export default function Takeoff3D({
           }
           grup.add(g)
         }
+        pasangPegangan()
       }
 
       const bingkai = () => {
@@ -206,18 +244,68 @@ export default function Takeoff3D({
       const ray = new THREE.Raycaster()
       const v2 = new THREE.Vector2()
       let downAt = { x: 0, y: 0 }
-      const onDown = (e: PointerEvent) => (downAt = { x: e.clientX, y: e.clientY })
-      const onUp = (e: PointerEvent) => {
-        if (Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4) return
+      let tarikan: { id: string; y0: number; nilai0: number; pxPerM: number; nilai: number; raf: number } | null = null
+      const keNdc = (e: PointerEvent) => {
         const r = renderer.domElement.getBoundingClientRect()
         v2.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+      }
+      const onDown = (e: PointerEvent) => {
+        downAt = { x: e.clientX, y: e.clientY }
+        const t = dataRef.current.tarik
+        if (!t || !pegangan.visible || e.button !== 0) return
+        keNdc(e)
+        ray.setFromCamera(v2, camera)
+        if (!ray.intersectObject(pegangan, true).length) return
+        // berapa piksel layar untuk 1 meter vertikal di posisi pegangan
+        const r = renderer.domElement.getBoundingClientRect()
+        const a = pegangan.position.clone().project(camera)
+        const b = pegangan.position.clone().add(new THREE.Vector3(0, 1, 0)).project(camera)
+        const pxPerM = Math.max(8, (Math.abs(b.y - a.y) * r.height) / 2)
+        tarikan = { id: t.id, y0: e.clientY, nilai0: t.nilai, pxPerM, nilai: t.nilai, raf: 0 }
+        controls.enabled = false
+        renderer.domElement.setPointerCapture(e.pointerId)
+        e.stopImmediatePropagation()
+      }
+      const onMove = (e: PointerEvent) => {
+        if (!tarikan) {
+          // kursor tangan saat melayang di atas pegangan
+          if (pegangan.visible) {
+            keNdc(e)
+            ray.setFromCamera(v2, camera)
+            renderer.domElement.style.cursor = ray.intersectObject(pegangan, true).length ? 'ns-resize' : ''
+          }
+          return
+        }
+        const v = Math.round(Math.max(0.05, tarikan.nilai0 + (tarikan.y0 - e.clientY) / tarikan.pxPerM) * 20) / 20
+        if (v === tarikan.nilai) return
+        tarikan.nilai = v
+        cancelAnimationFrame(tarikan.raf)
+        const tk = tarikan
+        tarikan.raf = requestAnimationFrame(() => onTarikRef.current?.(tk.id, tk.nilai, false))
+      }
+      const onUp = (e: PointerEvent) => {
+        if (tarikan) {
+          const tk = tarikan
+          tarikan = null
+          cancelAnimationFrame(tk.raf)
+          controls.enabled = true
+          if (renderer.domElement.hasPointerCapture(e.pointerId)) renderer.domElement.releasePointerCapture(e.pointerId)
+          onTarikRef.current?.(tk.id, tk.nilai, true)
+          return
+        }
+        if (Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4) return
+        keNdc(e)
         ray.setFromCamera(v2, camera)
         const hit = ray.intersectObjects(grup.children, true)[0]
         let o: { userData: Record<string, unknown>; parent: unknown } | null = hit?.object ?? null
         while (o && !o.userData.id) o = o.parent as typeof o
         onSelectRef.current?.((o?.userData.id as string) ?? null)
       }
-      renderer.domElement.addEventListener('pointerdown', onDown)
+      renderer.domElement.addEventListener('pointerdown', onDown, true)
+      renderer.domElement.addEventListener('pointermove', onMove)
+      // klik tengah = zoom kamera, bukan autoscroll halaman (Windows)
+      const tanpaAutoscroll = (e: MouseEvent) => e.button === 1 && e.preventDefault()
+      renderer.domElement.addEventListener('mousedown', tanpaAutoscroll)
       renderer.domElement.addEventListener('pointerup', onUp)
 
       const resize = () => {
@@ -248,7 +336,9 @@ export default function Takeoff3D({
       cleanup = () => {
         cancelAnimationFrame(raf)
         ro.disconnect()
-        renderer.domElement.removeEventListener('pointerdown', onDown)
+        renderer.domElement.removeEventListener('pointerdown', onDown, true)
+        renderer.domElement.removeEventListener('pointermove', onMove)
+        renderer.domElement.removeEventListener('mousedown', tanpaAutoscroll)
         renderer.domElement.removeEventListener('pointerup', onUp)
         controls.dispose()
         bersihkan()
@@ -273,7 +363,7 @@ export default function Takeoff3D({
 
   useEffect(() => {
     apiRef.current?.rebuild()
-  }, [lembar, selectedId, atap, plafon])
+  }, [lembar, selectedId, atap, plafon, tarik?.id])
 
   const urlKarpet = karpet ? `${karpet.url}|${karpet.elevasi}|${karpet.acuan?.x ?? 0},${karpet.acuan?.y ?? 0}|${karpet.ppm}` : ''
   useEffect(() => {

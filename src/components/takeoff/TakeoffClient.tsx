@@ -22,6 +22,9 @@ import {
   Send,
   Square,
   Undo2,
+  Expand,
+  Trash2,
+  Redo2,
   X,
 } from 'lucide-react'
 import type { AhspOption } from '@/components/AhspCombobox'
@@ -42,6 +45,8 @@ import {
   KATEGORI_BY_KEY,
   PRESET_BY_KEY,
   paramEfektif,
+  nilaiTinggi,
+  denganTinggi,
   bukaanMark,
   kontribusiMark,
   rekapTakeoff,
@@ -49,8 +54,9 @@ import {
   type PresetDef,
 } from '@/lib/takeoff-pustaka'
 import { IkonKategori, KartuPekerjaan, PustakaModal } from './PustakaTakeoff'
-import { LegendaSimbol, SimbolTitik, gayaGaris } from './SimbolDenah'
+import { GarisTangga, LegendaSimbol, SimbolTitik, diameterTanggaPutar, gayaGaris, ukuranTangga2d } from './SimbolDenah'
 import { posisiBukaan2d } from '@/lib/takeoff-bukaan'
+import { aturLabel } from '@/lib/takeoff-label'
 import { lebarBukaan } from './SimbolDenah'
 import { labelLembar, namaLantai, susunGedung } from '@/lib/takeoff-lantai'
 import type { Api3D, Karpet3D, Lembar3D, ModeAtap } from './Takeoff3D'
@@ -62,6 +68,7 @@ import {
   simpanMark,
   tambahLembar,
   ubahLembar,
+  simpanBanyakMark,
   type MarkRow,
   type SheetRow,
 } from '@/app/(dashboard)/projects/[id]/takeoff/actions'
@@ -122,7 +129,11 @@ export default function TakeoffClient({
   const [plafon3d, setPlafon3d] = useState(false)
   const [sampaiLantai, setSampaiLantai] = useState<number | null>(null)
   const [aturLembar, setAturLembar] = useState(false)
+  // lembar lain yang ditampilkan samar di bawah lembar ini (mis. Lt 1 di bawah Lt 2)
+  const [bayanganId, setBayanganId] = useState<string | null>(null)
+  const [bayanganGambar, setBayanganGambar] = useState(false)
   const api3dRef = useRef<Api3D | null>(null)
+  const layarRef = useRef<HTMLDivElement>(null)
   const [ekspor, setEkspor] = useState(false)
   const [opsiEkspor, setOpsiEkspor] = useState({ format: 'pdf' as 'pdf' | 'jpg', lingkup: 'lembar' as 'lembar' | 'semua', kertas: 'a4' as 'a4' | 'a3', sertakan3d: true, jpg: 'watermark' as 'watermark' | 'kop' })
   const [mengekspor, setMengekspor] = useState(false)
@@ -135,6 +146,94 @@ export default function TakeoffClient({
   const pxPerM = sheet?.px_per_m ? Number(sheet.px_per_m) : null
   const marksSheet = useMemo(() => marks.filter((m) => m.sheet_id === sheetId), [marks, sheetId])
   const sel = marks.find((m) => m.id === selId) ?? null
+
+  // ---------- riwayat (urungkan / ulangi) ----------
+  // Setiap perubahan ukuran dicatat sebagai pasangan sebelum→sesudah. Urungkan menulis
+  // "sebelum" kembali ke database (hapus = sisipkan lagi dengan id yang sama), jadi
+  // riwayat tetap benar walau halaman lain ikut membaca data yang sama.
+  type Ubah = { sebelum: MarkRow | null; sesudah: MarkRow | null }
+  const riwayatRef = useRef<{ undo: Ubah[][]; redo: Ubah[][]; gabung: { id: string; t: number } | null }>({ undo: [], redo: [], gabung: null })
+  const [, setVerRiwayat] = useState(0)
+  const catat = useCallback((u: Ubah[], gabungId?: string) => {
+    const r = riwayatRef.current
+    const now = Date.now()
+    // ketikan beruntun di kartu yang sama = satu langkah urungkan
+    if (gabungId && r.gabung?.id === gabungId && now - r.gabung.t < 2000 && r.undo.length) {
+      const last = r.undo[r.undo.length - 1]
+      if (last.length === 1 && last[0].sesudah?.id === gabungId) last[0] = { sebelum: last[0].sebelum, sesudah: u[0].sesudah }
+      else r.undo.push(u)
+    } else r.undo.push(u)
+    if (r.undo.length > 100) r.undo.shift()
+    r.redo = []
+    r.gabung = gabungId ? { id: gabungId, t: now } : null
+    setVerRiwayat((v) => v + 1)
+  }, [])
+  const tulisBalik = useCallback(
+    async (target: MarkRow | null, sekarang: MarkRow | null) => {
+      if (!target && sekarang) {
+        setMarks((ms) => ms.filter((m) => m.id !== sekarang.id))
+        setSelId((x) => (x === sekarang.id ? null : x))
+        const r = await hapusMark(projectId, sekarang.id)
+        if (!r.ok) setMsg({ ok: false, t: r.error })
+      } else if (target) {
+        setMarks((ms) => (ms.some((m) => m.id === target.id) ? ms.map((m) => (m.id === target.id ? target : m)) : [...ms, target]))
+        const r = await simpanMark(projectId, target, !sekarang)
+        if (!r.ok) setMsg({ ok: false, t: r.error })
+      }
+    },
+    [projectId],
+  )
+  const urungkan = useCallback(async () => {
+    const r = riwayatRef.current
+    const langkah = r.undo.pop()
+    if (!langkah) return
+    r.gabung = null
+    for (const u of [...langkah].reverse()) await tulisBalik(u.sebelum, u.sesudah)
+    r.redo.push(langkah)
+    setVerRiwayat((v) => v + 1)
+  }, [tulisBalik])
+  const ulangi = useCallback(async () => {
+    const r = riwayatRef.current
+    const langkah = r.redo.pop()
+    if (!langkah) return
+    for (const u of langkah) await tulisBalik(u.sesudah, u.sebelum)
+    r.undo.push(langkah)
+    setVerRiwayat((v) => v + 1)
+  }, [tulisBalik])
+  const bisaUrung = riwayatRef.current.undo.length > 0
+  const bisaUlang = riwayatRef.current.redo.length > 0
+
+  /** Hapus tanpa dialog konfirmasi — urungkan selalu tersedia, dan dialog memperlambat kerja. */
+  const hapusUkuran = useCallback(
+    (m: MarkRow) => {
+      setMarks((ms) => ms.filter((x) => x.id !== m.id))
+      setSelId((x) => (x === m.id ? null : x))
+      setKartuId((x) => (x === m.id ? null : x))
+      catat([{ sebelum: m, sesudah: null }])
+      setMsg({ ok: true, t: `"${m.label}" dihapus — tekan Urungkan (Ctrl+Z) bila keliru.` })
+      start(async () => {
+        const r = await hapusMark(projectId, m.id)
+        if (!r.ok) setMsg({ ok: false, t: r.error })
+      })
+    },
+    [projectId, catat],
+  )
+  /** Simpan perubahan satu ukuran + catat riwayat. */
+  const ubahUkuran = useCallback(
+    (lama: MarkRow, baru: MarkRow, gabung?: boolean) => {
+      setMarks((ms) => ms.map((m) => (m.id === lama.id ? baru : m)))
+      catat([{ sebelum: lama, sesudah: baru }], gabung ? lama.id : undefined)
+      start(async () => {
+        const r = await simpanMark(projectId, baru)
+        if (!r.ok) setMsg({ ok: false, t: r.error })
+      })
+    },
+    [projectId, catat],
+  )
+  const selIdRef = useRef(selId)
+  const marksRef = useRef(marks)
+  selIdRef.current = selId
+  marksRef.current = marks
   // Pintu/jendela menempel & berputar mengikuti dinding terdekat (sama dengan 3D).
   const bukaan2d = useMemo(() => posisiBukaan2d(marksSheet, pxPerM, lebarBukaan), [marksSheet, pxPerM])
   const gedung = useMemo(() => susunGedung(sheets, marks), [sheets, marks])
@@ -185,6 +284,71 @@ export default function TakeoffClient({
       elevasi: mode3d === 'gedung' ? (gedung.get(sheet.id)?.elevasi ?? 0) : 0,
     }
   }, [sheet, mode3d, gedung])
+  // tarik tinggi di 3D: pratinjau langsung, disimpan (dan masuk riwayat) saat dilepas
+  const tarik3d = useMemo(() => {
+    if (!sel) return null
+    const v = nilaiTinggi(sel)
+    return v === null ? null : { id: sel.id, nilai: v }
+  }, [sel])
+  const tarikAwalRef = useRef<MarkRow | null>(null)
+  const tarikTinggi = useCallback(
+    (id: string, nilai: number, akhir: boolean) => {
+      const kini = marksRef.current.find((m) => m.id === id)
+      if (!kini) return
+      if (!tarikAwalRef.current) tarikAwalRef.current = kini
+      const baru = denganTinggi(kini, nilai)
+      if (!akhir) {
+        setMarks((ms) => ms.map((m) => (m.id === id ? baru : m)))
+        return
+      }
+      const awal = tarikAwalRef.current
+      tarikAwalRef.current = null
+      if (nilaiTinggi(awal) !== nilai) ubahUkuran(awal, baru)
+    },
+    [ubahUkuran],
+  )
+  // Koordinat lembar lain → koordinat lembar ini, lewat titik acuan & skala masing-masing.
+  const bayangan = useMemo(() => {
+    const o = sheets.find((x) => x.id === bayanganId)
+    if (!o || !sheet || o.id === sheet.id) return null
+    const ppmO = Number(o.px_per_m) || null
+    const ppmC = Number(sheet.px_per_m) || null
+    const k = ppmO && ppmC ? ppmC / ppmO : 1
+    const aO = o.acuan ?? { x: 0, y: 0 }
+    const aC = sheet.acuan ?? { x: 0, y: 0 }
+    const ubah = (p: Titik) => ({ x: (p.x - aO.x) * k + aC.x, y: (p.y - aO.y) * k + aC.y })
+    const sejajar = !!(o.acuan && sheet.acuan)
+    return { lembar: o, k, aO, aC, ubah, sejajar, skalaOk: !!(ppmO && ppmC), marks: marks.filter((m) => m.sheet_id === o.id) }
+  }, [bayanganId, sheets, sheet, marks])
+  const salinDariBayangan = async (hanyaStruktur: boolean) => {
+    if (!bayangan || !sheet) return
+    const pilih = bayangan.marks.filter((m) => !hanyaStruktur || m.tipe === 'dinding' || ['kolom', 'balok', 'sloof', 'kolom_praktis'].includes(m.preset ?? ''))
+    if (!pilih.length) return setMsg({ ok: false, t: 'Tidak ada ukuran yang bisa disalin dari lembar itu.' })
+    const lbl = labelLembar(sheet)
+    const r = await simpanBanyakMark(
+      projectId,
+      pilih.map((m) => ({
+        sheet_id: sheet.id,
+        tipe: m.tipe,
+        label: `${m.label.replace(/\s*\(?L(t|antai)\s*\d+\)?$/i, '')} ${lbl}`.slice(0, 120),
+        warna: m.warna,
+        points: m.points.map(bayangan.ubah),
+        tinggi: m.tinggi,
+        tebal: m.tebal,
+        pengurang: m.pengurang,
+        ahsp_item_id: m.ahsp_item_id,
+        preset: m.preset,
+        kategori: m.kategori,
+        params: m.params,
+        tautan: m.tautan,
+      })),
+    )
+    if (!r.ok) return setMsg({ ok: false, t: r.error })
+    setMarks((ms) => [...ms, ...r.data])
+    catat(r.data.map((d) => ({ sebelum: null, sesudah: d })))
+    setMsg({ ok: true, t: `${r.data.length} ukuran disalin dari "${bayangan.lembar.name}". Sesuaikan yang berbeda, atau Urungkan (Ctrl+Z) bila keliru.` })
+  }
+
   const pilih3d = useCallback(
     (id: string | null) => {
       const m = id ? marks.find((x) => x.id === id) : null
@@ -210,6 +374,30 @@ export default function TakeoffClient({
     return [...ada.values()]
   }, [marksSheet])
   const ahspById = useMemo(() => new Map(ahspItems.map((a) => [a.id, a])), [ahspItems])
+  // label ukuran — nomor = urutan di daftar "Ukuran di lembar ini"
+  const [modeLabel, setModeLabel] = useState<'auto' | 'nomor' | 'sembunyi'>('auto')
+  const [sorotId, setSorotId] = useState<string | null>(null)
+  const nomorMark = useMemo(() => new Map(marksSheet.map((m, i) => [m.id, i + 1])), [marksSheet])
+  const labelTata = useMemo(() => {
+    const halangan = marksSheet.filter((m) => m.tipe === 'jumlah').flatMap((m) => m.points.map((p) => ({ x: p.x, y: p.y, r: 13 })))
+    return aturLabel(
+      marksSheet.map((m) => {
+        const h = ukur(m, pxPerM)
+        const [x, y] = posisiLabel(m.tipe, m.points)
+        return {
+          id: m.id,
+          x,
+          y,
+          teks: `${m.label} · ${fmt(h.nilai)} ${h.satuan}`,
+          nomor: nomorMark.get(m.id) ?? 0,
+          // yang terpilih dulu, lalu ukuran besar (luas/garis) sebelum titik
+          prioritas: (m.id === selId ? 1e9 : 0) + (m.tipe === 'jumlah' ? 0 : 1e6) + h.nilai,
+        }
+      }),
+      view.s,
+      { halangan },
+    )
+  }, [marksSheet, pxPerM, nomorMark, selId, view.s])
   const skalaMark = useCallback(
     (m: { sheet_id?: string }) => {
       const s = sheets.find((x) => x.id === m.sheet_id)
@@ -288,8 +476,9 @@ export default function TakeoffClient({
       if (!r.ok) return setMsg({ ok: false, t: r.error })
       setMarks((ms) => [...ms, r.data])
       setSelId(r.data.id)
+      catat([{ sebelum: null, sesudah: r.data }])
     },
-    [alat, sheet, projectId, marks, presetAktif, ahspItems],
+    [alat, sheet, projectId, marks, presetAktif, ahspItems, catat],
   )
   const pilihPreset = (p: PresetDef) => {
     setPresetAktif(p.key)
@@ -305,8 +494,31 @@ export default function TakeoffClient({
       if (e.key === 'Shift') shiftRef.current = true
       const t = e.target as HTMLElement
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
+      const mod = e.ctrlKey || e.metaKey
+      if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        if (draft.length) setDraft((d) => d.slice(0, -1))
+        else urungkan()
+        return
+      }
+      if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+        e.preventDefault()
+        ulangi()
+        return
+      }
+      if ((e.key === 'Delete' || (e.key === 'Backspace' && !draft.length)) && selIdRef.current) {
+        const m = marksRef.current.find((x) => x.id === selIdRef.current)
+        if (m) {
+          e.preventDefault()
+          hapusUkuran(m)
+        }
+        return
+      }
       if (e.key === 'Enter' && draft.length) selesai(draft)
-      else if (e.key === 'Escape') setDraft([])
+      else if (e.key === 'Escape') {
+        setDraft([])
+        if (!draft.length) setSelId(null)
+      }
       else if (e.key === 'Backspace' && draft.length) setDraft((d) => d.slice(0, -1))
       else if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) setPustakaBuka(true)
       else {
@@ -327,7 +539,7 @@ export default function TakeoffClient({
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
-  }, [draft, selesai])
+  }, [draft, selesai, urungkan, ulangi, hapusUkuran])
 
   // ---------- pointer ----------
   // Zoom & geser. Aturan yang dulu dilanggar: setiap pointerdown yang memulai geser
@@ -365,7 +577,10 @@ export default function TakeoffClient({
   const kenaMarkRef = useRef<string | null>(null)
   const hentikanGeser = () => {
     panRef.current = null
+    document.body.classList.remove('sedang-menyeret')
   }
+  const titikKenaRef = useRef<number | null>(null)
+  const geserUkuranRef = useRef<{ awal: MarkRow; idx: number | null; mulai: Titik; layar: { x: number; y: number }; pindah: boolean } | null>(null)
 
   const onPointerDown = (e: React.PointerEvent) => {
     jariRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -376,8 +591,20 @@ export default function TakeoffClient({
       panRef.current = null
       return
     }
+    // Seret ukuran yang sedang dipilih (seluruhnya) atau salah satu titiknya.
+    if (alat === 'pilih' && e.button === 0 && selIdRef.current) {
+      const m = marksRef.current.find((x) => x.id === selIdRef.current)
+      const idx = titikKenaRef.current
+      if (m && (idx !== null || kenaMarkRef.current === m.id)) {
+        geserUkuranRef.current = { awal: m, idx, mulai: keGambar(e), layar: { x: e.clientX, y: e.clientY }, pindah: false }
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+        document.body.classList.add('sedang-menyeret')
+        return
+      }
+    }
     const geser = e.button === 1 || e.button === 2 || alat === 'pilih'
     if (geser) {
+      document.body.classList.add('sedang-menyeret')
       panRef.current = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty }
       e.currentTarget.setPointerCapture?.(e.pointerId)
     }
@@ -389,6 +616,31 @@ export default function TakeoffClient({
       const r = wrapRef.current!.getBoundingClientRect()
       const k = (Math.hypot(a.x - b.x, a.y - b.y) / cubitRef.current.jarak) * (cubitRef.current.s / view.s)
       zoomDi(k, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top)
+      return
+    }
+    const gs = geserUkuranRef.current
+    if (gs) {
+      if (e.pointerType === 'mouse' && e.buttons === 0) {
+        geserUkuranRef.current = null
+        return
+      }
+      if (!gs.pindah && Math.hypot(e.clientX - gs.layar.x, e.clientY - gs.layar.y) < 4) return
+      gs.pindah = true
+      const p = keGambar(e)
+      let pts: Titik[]
+      if (gs.idx !== null) {
+        const lain = [
+          ...marksSheet.filter((m) => m.id !== gs.awal.id).flatMap((m) => m.points),
+          ...gs.awal.points.filter((_, i) => i !== gs.idx),
+        ]
+        const q = tempel(p, lain, 10 / view.s)
+        pts = gs.awal.points.map((a, i) => (i === gs.idx ? q : a))
+      } else {
+        const dx = p.x - gs.mulai.x
+        const dy = p.y - gs.mulai.y
+        pts = gs.awal.points.map((a) => ({ x: a.x + dx, y: a.y + dy }))
+      }
+      setMarks((ms) => ms.map((m) => (m.id === gs.awal.id ? { ...m, points: pts } : m)))
       return
     }
     if (panRef.current) {
@@ -416,6 +668,16 @@ export default function TakeoffClient({
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
     const kena = kenaMarkRef.current
     kenaMarkRef.current = null
+    titikKenaRef.current = null
+    const gs = geserUkuranRef.current
+    geserUkuranRef.current = null
+    if (gs) {
+      if (gs.pindah) {
+        const baru = marksRef.current.find((m) => m.id === gs.awal.id)
+        if (baru) ubahUkuran(gs.awal, baru)
+      }
+      return
+    }
     if (dariCubit) return
     if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 3) return
     if (e.button !== 0) return
@@ -445,6 +707,11 @@ export default function TakeoffClient({
   }
   const onPointerCancel = (e: React.PointerEvent) => {
     akhiriJari(e)
+    // seret yang terputus (mis. jendela kehilangan fokus) dikembalikan ke posisi awal
+    const gs = geserUkuranRef.current
+    geserUkuranRef.current = null
+    titikKenaRef.current = null
+    if (gs?.pindah) setMarks((ms) => ms.map((m) => (m.id === gs.awal.id ? gs.awal : m)))
     if (jariRef.current.size === 0) bekasCubitRef.current = false
     hentikanGeser()
     kenaMarkRef.current = null
@@ -515,7 +782,7 @@ export default function TakeoffClient({
       : null
 
   return (
-    <div className="space-y-4">
+    <div ref={layarRef} className="space-y-4 [&:fullscreen]:overflow-auto [&:fullscreen]:bg-[#f1f2ee] [&:fullscreen]:p-4">
       {/* ---- lembar & tampilan ----
           Baris 1: hanya lembar (tab) + tambah lembar. Baris 2: aksi lembar di kiri, cara melihat di kanan.
           Satu tombol oranye saja, dan hanya saat belum ada gambar — supaya mata tidak berebut. */}
@@ -587,6 +854,13 @@ export default function TakeoffClient({
               </button>
             </div>
             <div className="flex items-center gap-2">
+              <button
+                onClick={() => (document.fullscreenElement ? document.exitFullscreen() : layarRef.current?.requestFullscreen())}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-white"
+                title="Layar penuh — halaman tidak ikut bergulir saat bekerja di gambar"
+              >
+                <Expand size={14} /> Layar penuh
+              </button>
               <span className="hidden text-[11px] font-medium text-slate-400 sm:inline">Tampilan</span>
               <div className="flex rounded-full bg-slate-900/[0.05] p-0.5">
                 {([
@@ -683,6 +957,48 @@ export default function TakeoffClient({
                 {sheet.acuan ? 'terpasang' : sheets.length > 1 ? 'belum — lembar bisa bergeser di 3D gedung' : 'belum perlu (1 lembar)'}
               </span>
             </div>
+          </div>
+          <div className="rounded-2xl bg-indigo-50/70 p-3 md:col-span-5">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-semibold text-indigo-900">Tampilkan lantai lain di bingkai ini</span>
+              <select
+                value={bayanganId ?? ''}
+                onChange={(e) => setBayanganId(e.target.value || null)}
+                className="rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-sm"
+              >
+                <option value="">— tidak —</option>
+                {sheets
+                  .filter((x) => x.id !== sheet.id)
+                  .map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {labelLembar(x)} · {x.name}
+                    </option>
+                  ))}
+              </select>
+              {bayangan && (
+                <>
+                  <label className="flex items-center gap-1.5 text-xs text-indigo-900">
+                    <input type="checkbox" checked={bayanganGambar} onChange={(e) => setBayanganGambar(e.target.checked)} /> gambar denahnya juga
+                  </label>
+                  <span className="mx-1 h-4 w-px bg-indigo-200" />
+                  <button onClick={() => salinDariBayangan(true)} className="rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">
+                    Salin dinding & kolom ke lembar ini
+                  </button>
+                  <button onClick={() => salinDariBayangan(false)} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50">
+                    Salin semua ukuran
+                  </button>
+                </>
+              )}
+            </div>
+            {bayangan && (!bayangan.sejajar || !bayangan.skalaOk) && (
+              <p className="mt-1.5 text-[11px] text-amber-700">
+                {!bayangan.skalaOk ? 'Salah satu lembar belum dikalibrasi — bayangan memakai skala 1:1. ' : ''}
+                {!bayangan.sejajar ? 'Pasang titik acuan di KEDUA lembar supaya bayangan pas di posisinya.' : ''}
+              </p>
+            )}
+            <p className="mt-1 text-[11px] text-indigo-900/70">
+              Garis ungu putus-putus = ukuran lantai lain. Telusuri lantai 2 tepat di atas kolom & dinding lantai 1, atau salin lalu ubah yang berbeda.
+            </p>
           </div>
           <p className="text-[11px] leading-relaxed text-slate-500 md:col-span-5">
             <b>Bangunan bertingkat:</b> unggah satu denah per lantai, isi “Lantai ke-”, lalu pasang titik acuan di titik yang sama
@@ -842,6 +1158,23 @@ export default function TakeoffClient({
                     </button>
                   ))}
                   <div className="my-1 h-px bg-slate-900/10" />
+                  <button
+                    title="Urungkan (Ctrl+Z)"
+                    disabled={!bisaUrung}
+                    onClick={urungkan}
+                    className="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-900/5 disabled:opacity-30"
+                  >
+                    <Undo2 size={16} />
+                  </button>
+                  <button
+                    title="Ulangi (Ctrl+Y)"
+                    disabled={!bisaUlang}
+                    onClick={ulangi}
+                    className="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-900/5 disabled:opacity-30"
+                  >
+                    <Redo2 size={16} />
+                  </button>
+                  <div className="mx-auto my-1 h-px w-5 bg-slate-900/10" />
                   <button title="Perbesar" onClick={() => zoomDi(1.4)} className="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-900/5">
                     <Plus size={16} />
                   </button>
@@ -878,16 +1211,67 @@ export default function TakeoffClient({
                   </div>
                 )}
                 {draft.length === 0 && (
-                  <span className="pointer-events-none absolute right-3 top-3 z-10 rounded-full bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-sm">
-                    {Math.round(s * 100)}%
-                  </span>
+                  <div className="absolute right-3 top-3 z-10 flex flex-wrap items-center justify-end gap-1.5 text-[11px] font-semibold">
+                    {bayangan ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 py-1 pl-2.5 pr-1 text-white shadow-sm">
+                        Bayangan {labelLembar(bayangan.lembar)}
+                        <button onClick={() => setBayanganId(null)} className="rounded-full p-0.5 hover:bg-white/20" aria-label="Matikan bayangan">
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ) : (
+                      sheets.length > 1 &&
+                      (() => {
+                        const bawah = sheets
+                          .filter((x) => x.id !== sheet.id && x.peran === 'denah' && x.lantai < (sheet.peran === 'atap' ? 99 : sheet.lantai))
+                          .sort((a, b) => b.lantai - a.lantai)[0]
+                        return bawah ? (
+                          <button onClick={() => setBayanganId(bawah.id)} className="rounded-full bg-white/90 px-2.5 py-1 text-indigo-700 shadow-sm hover:bg-white" title="Tampilkan lantai di bawahnya samar di bingkai ini">
+                            + Bayangan {labelLembar(bawah)}
+                          </button>
+                        ) : null
+                      })()
+                    )}
+                    <div className="flex rounded-full bg-white/90 p-0.5 shadow-sm" title="Label ukuran di gambar">
+                      {(
+                        [
+                          ['auto', 'Label'],
+                          ['nomor', 'Nomor'],
+                          ['sembunyi', 'Tanpa'],
+                        ] as const
+                      ).map(([k, l]) => (
+                        <button key={k} onClick={() => setModeLabel(k)} className={`rounded-full px-2.5 py-1 ${modeLabel === k ? 'bg-slate-900 text-white' : 'text-slate-500'}`}>
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="pointer-events-none rounded-full bg-white/85 px-2.5 py-1 text-slate-600 shadow-sm">{Math.round(s * 100)}%</span>
+                  </div>
+                )}
+
+                {/* bilah ukuran terpilih — hapus/kartu langsung dari gambar */}
+                {sel && sel.sheet_id === sheet.id && draft.length === 0 && (
+                  <div className="absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900 py-1 pl-3 pr-1 text-xs text-white shadow-xl">
+                    <span className="mr-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-[10px] font-bold text-slate-900">{nomorMark.get(sel.id)}</span>
+                    <span className="max-w-[180px] truncate font-semibold">{sel.label}</span>
+                    <span className="mx-1 hidden text-white/50 sm:inline">seret untuk memindah · titik oranye untuk mengubah bentuk</span>
+                    <button onClick={() => setKartuId(sel.id)} className="rounded-full px-2.5 py-1 font-semibold hover:bg-white/10">
+                      Kartu
+                    </button>
+                    <button onClick={() => hapusUkuran(sel)} className="inline-flex items-center gap-1 rounded-full bg-red-500 px-2.5 py-1 font-semibold hover:bg-red-600" title="Hapus (Delete)">
+                      <Trash2 size={12} /> Hapus
+                    </button>
+                    <button onClick={() => setSelId(null)} className="rounded-full p-1 hover:bg-white/10" aria-label="Batal pilih">
+                      <X size={14} />
+                    </button>
+                  </div>
                 )}
 
                 {/* petunjuk */}
                 <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center justify-between gap-2">
                   <span className="rounded-full bg-slate-900/85 px-3.5 py-1.5 text-xs text-white backdrop-blur">
                     {alat === 'pilih'
-                      ? 'Seret untuk menggeser · roda mouse / cubit untuk zoom · klik ukuran untuk menyunting'
+                      ? 'Klik ukuran untuk memilih · seret latar untuk menggeser · roda/cubit untuk zoom · Ctrl+Z urungkan'
                       : alat === 'kalibrasi'
                         ? 'Klik dua ujung dimensi yang diketahui panjangnya'
                         : alat === 'acuan'
@@ -916,6 +1300,10 @@ export default function TakeoffClient({
                   style={{ touchAction: 'none' }}
                   onDoubleClick={onDouble}
                   onContextMenu={(e) => e.preventDefault()}
+                  // Klik tengah di Windows menyalakan "autoscroll": halaman ikut naik-turun mengikuti
+                  // kursor walau kursornya sudah di luar bingkai. Dicegah di sumbernya.
+                  onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+                  onAuxClick={(e) => e.preventDefault()}
                 >
                   <div
                     className="absolute left-0 top-0 origin-top-left"
@@ -923,16 +1311,44 @@ export default function TakeoffClient({
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={sheet.image_url} alt={sheet.name} width={sheet.width} height={sheet.height} draggable={false} className="pointer-events-none block bg-white" />
-                    <svg className="absolute inset-0" width={sheet.width} height={sheet.height} viewBox={`0 0 ${sheet.width} ${sheet.height}`}>
+                    <svg className="absolute inset-0 overflow-visible" width={sheet.width} height={sheet.height} viewBox={`0 0 ${sheet.width} ${sheet.height}`}>
+                      {/* bayangan lembar lain (lantai bawah/atas) — samar, tidak bisa diklik */}
+                      {bayangan && (
+                        <g className="pointer-events-none">
+                          {bayanganGambar && (
+                            <image
+                              href={bayangan.lembar.image_url}
+                              x={bayangan.aC.x - bayangan.aO.x * bayangan.k}
+                              y={bayangan.aC.y - bayangan.aO.y * bayangan.k}
+                              width={bayangan.lembar.width * bayangan.k}
+                              height={bayangan.lembar.height * bayangan.k}
+                              opacity={0.28}
+                              style={{ mixBlendMode: 'multiply' }}
+                            />
+                          )}
+                          {bayangan.marks.map((m) => {
+                            const pts = m.points.map(bayangan.ubah)
+                            const str = pts.map((p) => `${p.x},${p.y}`).join(' ')
+                            if (m.tipe === 'jumlah')
+                              return pts.map((p, i) => <circle key={`${m.id}${i}`} cx={p.x} cy={p.y} r={5 / s} fill="none" stroke="#6366f1" strokeOpacity={0.7} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)
+                            return TIPE_INFO[m.tipe].poligon ? (
+                              <polygon key={m.id} points={str} fill="#6366f1" fillOpacity={0.05} stroke="#6366f1" strokeOpacity={0.6} strokeWidth={1.5} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+                            ) : (
+                              <polyline key={m.id} points={str} fill="none" stroke="#6366f1" strokeOpacity={0.65} strokeWidth={m.tipe === 'dinding' ? 4 : 2} strokeDasharray="7 5" vectorEffect="non-scaling-stroke" />
+                            )
+                          })}
+                        </g>
+                      )}
                       {marksSheet.map((m) => {
                         const info = TIPE_INFO[m.tipe]
                         const aktif = m.id === selId
                         const h = ukur(m, pxPerM)
                         const pts = m.points.map((p) => `${p.x},${p.y}`).join(' ')
-                        const [cx, cy] = posisiLabel(m.tipe, m.points)
                         return (
                           <g
                             key={m.id}
+                            onPointerEnter={() => setSorotId(m.id)}
+                            onPointerLeave={() => setSorotId((x) => (x === m.id ? null : x))}
                             // catat yang kena saat ditekan; pemilihan diputuskan pembungkus saat dilepas
                             onPointerDown={() => {
                               if (alat === 'pilih') kenaMarkRef.current = m.id
@@ -952,7 +1368,7 @@ export default function TakeoffClient({
                                   <g key={i}>
                                     {/* area sentuh tak terlihat supaya simbol kecil tetap mudah diklik */}
                                     <circle cx={p.x} cy={p.y} r={16 / s} fill="transparent" />
-                                    <SimbolTitik preset={m.preset} x={b?.x ?? p.x} y={b?.y ?? p.y} s={s} warna={m.warna} aktif={aktif} sudut={b?.sudut} lebarPx={b?.lebarPx} />
+                                    <SimbolTitik preset={m.preset} x={b?.x ?? p.x} y={b?.y ?? p.y} s={s} warna={m.warna} aktif={aktif} sudut={b?.sudut} lebarPx={b?.lebarPx ?? diameterTanggaPutar(m, pxPerM)} />
                                   </g>
                                 )
                               })
@@ -960,6 +1376,14 @@ export default function TakeoffClient({
                               <polygon points={pts} fill={m.warna} fillOpacity={aktif ? 0.35 : 0.18} stroke={m.warna} strokeWidth={aktif ? 4 : 2.5} strokeDasharray={m.preset?.startsWith('plafon') ? '10 6' : undefined} vectorEffect="non-scaling-stroke" />
                             ) : (
                               (() => {
+                                const tg = ukuranTangga2d(m, pxPerM)
+                                if (tg)
+                                  return (
+                                    <>
+                                      <polyline points={pts} fill="none" stroke="transparent" strokeWidth={Math.max(18, tg.lebarPx * s)} vectorEffect="non-scaling-stroke" />
+                                      <GarisTangga points={m.points} lebarPx={tg.lebarPx} n={tg.n} warna={m.warna} aktif={aktif} s={s} />
+                                    </>
+                                  )
                                 const gg = gayaGaris(m.preset)
                                 const lebar = aktif ? gg.lebar + 3 : gg.lebar
                                 return (
@@ -971,24 +1395,67 @@ export default function TakeoffClient({
                                 )
                               })()
                             )}
-                            <text
-                              x={cx}
-                              y={cy}
-                              fontSize={13 / s}
-                              textAnchor={m.tipe === 'jumlah' ? 'start' : 'middle'}
-                              dominantBaseline="middle"
-                              fontWeight={600}
-                              fill="#141412"
-                              stroke="#fff"
-                              strokeWidth={4 / s}
-                              paintOrder="stroke"
-                              className="pointer-events-none"
-                            >
-                              {m.label} · {fmt(h.nilai)} {h.satuan}
-                            </text>
                           </g>
                         )
                       })}
+
+                      {/* label: anti tumpuk — yang tidak muat jadi lencana nomor (sama dengan nomor di daftar) */}
+                      {modeLabel !== 'sembunyi' && (
+                        <g className="pointer-events-none">
+                          {labelTata.map((l) => {
+                            const m = marksSheet.find((x) => x.id === l.id)
+                            if (!m) return null
+                            const fokus = l.id === selId || l.id === sorotId
+                            const penuh = fokus || (modeLabel === 'auto' && l.mode === 'penuh')
+                            if (!penuh && modeLabel === 'auto' && l.mode === 'sembunyi') return null
+                            if (penuh)
+                              return (
+                                <text
+                                  key={l.id}
+                                  x={l.x}
+                                  y={l.y}
+                                  fontSize={12.5 / s}
+                                  textAnchor="middle"
+                                  dominantBaseline="middle"
+                                  fontWeight={600}
+                                  fill="#141412"
+                                  stroke="#fff"
+                                  strokeWidth={4 / s}
+                                  paintOrder="stroke"
+                                >
+                                  <tspan fill={m.warna} fontWeight={800}>{l.nomor}</tspan> {l.teks}
+                                </text>
+                              )
+                            return (
+                              <g key={l.id} transform={`translate(${l.x} ${l.y}) scale(${1 / s})`}>
+                                <circle r={9} fill="#fff" stroke={m.warna} strokeWidth={2} />
+                                <text fontSize={10} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#141412">
+                                  {l.nomor}
+                                </text>
+                              </g>
+                            )
+                          })}
+                        </g>
+                      )}
+
+                      {/* pegangan titik ukuran terpilih — seret untuk memindah titik, seret garisnya untuk memindah seluruhnya */}
+                      {sel && sel.sheet_id === sheet.id && alat === 'pilih' &&
+                        sel.points.map((p, i) => (
+                          <circle
+                            key={i}
+                            cx={p.x}
+                            cy={p.y}
+                            r={6 / s}
+                            fill="#fff"
+                            stroke="#fd6701"
+                            strokeWidth={2.5}
+                            vectorEffect="non-scaling-stroke"
+                            className="cursor-move"
+                            onPointerDown={() => {
+                              titikKenaRef.current = i
+                            }}
+                          />
+                        ))}
 
                       {/* gambar yang sedang dibuat */}
                       {garisDraft.length > 0 && (
@@ -1053,7 +1520,42 @@ export default function TakeoffClient({
                   plafon={plafon3d}
                   kunciBingkai={`${mode3d}|${sampaiLantai ?? ''}`}
                   onApi={(a) => (api3dRef.current = a)}
+                  tarik={tarik3d}
+                  onTarik={tarikTinggi}
                 />
+                {sel && (
+                  <div className="absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900 py-1 pl-3 pr-1 text-xs text-white shadow-xl">
+                    <span className="max-w-[160px] truncate font-semibold">{sel.label}</span>
+                    {tarik3d && (
+                      <label className="ml-1 flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5" title="Atau tarik bola oranye naik-turun">
+                        <span className="text-white/60">tinggi</span>
+                        <input
+                          key={`${sel.id}-${tarik3d.nilai}`}
+                          type="number"
+                          step="0.05"
+                          min={0.05}
+                          defaultValue={tarik3d.nilai}
+                          onBlur={(e) => {
+                            const v = Number(e.target.value)
+                            if (v > 0 && v !== tarik3d.nilai) ubahUkuran(sel, denganTinggi(sel, v))
+                          }}
+                          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                          className="w-14 bg-transparent text-right font-semibold outline-none"
+                        />
+                        <span className="text-white/60">m</span>
+                      </label>
+                    )}
+                    <button onClick={() => setKartuId(sel.id)} className="rounded-full px-2.5 py-1 font-semibold hover:bg-white/10">
+                      Kartu
+                    </button>
+                    <button onClick={() => hapusUkuran(sel)} className="inline-flex items-center gap-1 rounded-full bg-red-500 px-2.5 py-1 font-semibold hover:bg-red-600">
+                      <Trash2 size={12} /> Hapus
+                    </button>
+                    <button onClick={() => setSelId(null)} className="rounded-full p-1 hover:bg-white/10" aria-label="Batal pilih">
+                      <X size={14} />
+                    </button>
+                  </div>
+                )}
                 {/* Satu baris kontrol yang membungkus rapi — dulu dua grup absolut kiri & kanan saling menimpa di panel sempit. */}
                 <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
                   <div className="flex rounded-full bg-white/95 p-0.5 shadow">
@@ -1215,7 +1717,12 @@ export default function TakeoffClient({
                                 onDoubleClick={() => setKartuId(m.id)}
                                 className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition ${m.id === selId ? 'bg-slate-900 text-white' : 'hover:bg-white/80'}`}
                               >
-                                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: m.warna }} />
+                                <span
+                                  className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold"
+                                  style={{ background: m.id === selId ? '#fff' : `${m.warna}22`, color: m.id === selId ? '#141412' : m.warna }}
+                                >
+                                  {nomorMark.get(m.id)}
+                                </span>
                                 <span className="min-w-0 flex-1 truncate">{m.label}</span>
                                 {kurang && <span className={`text-[10px] ${m.id === selId ? 'text-amber-300' : 'text-amber-600'}`}>AHSP?</span>}
                                 <span className="shrink-0 text-xs font-semibold">
@@ -1296,23 +1803,9 @@ export default function TakeoffClient({
           onClose={() => setKartuId(null)}
           onUbah={(patch) => {
             const baru = { ...kartu, ...patch, params: (patch.params ?? kartu.params) || {}, tautan: (patch.tautan ?? kartu.tautan) || {} } as MarkRow
-            setMarks((ms) => ms.map((m) => (m.id === kartu.id ? baru : m)))
-            start(async () => {
-              const r = await simpanMark(projectId, baru)
-              if (!r.ok) setMsg({ ok: false, t: r.error })
-            })
+            ubahUkuran(kartu, baru, true)
           }}
-          onHapus={() => {
-            if (!confirm(`Hapus "${kartu.label}"?`)) return
-            const id = kartu.id
-            setMarks((ms) => ms.filter((m) => m.id !== id))
-            setKartuId(null)
-            setSelId(null)
-            start(async () => {
-              const r = await hapusMark(projectId, id)
-              if (!r.ok) setMsg({ ok: false, t: r.error })
-            })
-          }}
+          onHapus={() => hapusUkuran(kartu)}
         />
       )}
     </div>

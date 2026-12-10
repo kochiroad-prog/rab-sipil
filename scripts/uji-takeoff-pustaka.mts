@@ -12,7 +12,7 @@ const v = (m: MarkPustaka, k: string) => kontribusiMark(m, s).find((x) => x.kunc
 cek('semua preset punya kategori yang dikenal', PRESET.every((p) => KATEGORI.some((k) => k.key === p.kategori)))
 cek('kunci preset unik', new Set(PRESET.map((p) => p.key)).size === PRESET.length)
 cek('kunci turunan unik per preset', PRESET.every((p) => new Set(p.turunan.map((t) => t.kunci)).size === p.turunan.length))
-cek('14 kategori (termasuk pagar & taman) semuanya terisi preset', KATEGORI.length === 14 && KATEGORI.every((k) => PRESET.some((p) => p.kategori === k.key)))
+cek('15 kategori (termasuk pagar, taman, tangga) semuanya terisi preset', KATEGORI.length === 15 && KATEGORI.every((k) => PRESET.some((p) => p.kategori === k.key)))
 cek('12 kategori semuanya terisi preset', KATEGORI.every((k) => PRESET.some((p) => p.kategori === k.key)))
 
 const dd = mk({ preset: 'dinding_bata', tinggi: 3, pengurang: 2 })
@@ -81,5 +81,17 @@ cek('rumput tertaut', tautanOtomatis(PRESET_BY_KEY.get('rumput')!, ahspPagar).ru
 cek('paving tertaut', tautanOtomatis(PRESET_BY_KEY.get('paving')!, ahspPagar).paving === 'pv')
 cek('lampu taman (satuan unit) tertaut', tautanOtomatis(PRESET_BY_KEY.get('lampu_taman')!, ahspPagar).unit === 'lt')
 cek("U-ditch (satuan m') tertaut", tautanOtomatis(PRESET_BY_KEY.get('saluran')!, ahspPagar).saluran === 'ud')
+
+// ---- Tangga ----
+// panjang datar 10 m (mk bawaan), naik 3,4 m, lebar 1, optrede 0,17 → 20 anak tangga
+const tb = mk({ preset: 'tangga_beton', tipe: 'panjang', params: { tinggi_naik: 3.4, lebar: 1, optrede: 0.17, tebal_pelat: 0.12, sisi_railing: 2 } })
+const S = Math.hypot(10, 3.4)
+cek('beton tangga = 1 × (0,12 × S + 10 × 0,17 ÷ 2)', dekat(v(tb, 'beton'), 0.12 * S + 0.85))
+cek('besi tangga = beton × 150', dekat(v(tb, 'besi'), 150 * (0.12 * S + 0.85)))
+cek('step nosing = 20 anak × 1 m', dekat(v(tb, 'nosing'), 20))
+cek('railing 2 sisi = 2 × S', dekat(v(tb, 'railing'), 2 * S))
+const tp = mk({ preset: 'tangga_putar', tipe: 'jumlah', points: [{ x: 0, y: 0 }], params: { diameter: 1.6, tinggi_naik: 3.6, optrede: 0.2, putaran: 360 } })
+cek('tangga putar: 18 anak tangga', dekat(v(tp, 'anak'), 18))
+cek('railing spiral = √((π·1,6)² + 3,6²)', dekat(v(tp, 'railing'), Math.hypot(Math.PI * 1.6, 3.6)))
 console.log(gagal ? `\n${gagal} UJI GAGAL` : '\nSemua uji pustaka take-off lolos.')
 process.exit(gagal ? 1 : 0)

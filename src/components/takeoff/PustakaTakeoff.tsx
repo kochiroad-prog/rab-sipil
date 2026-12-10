@@ -44,6 +44,16 @@ import {
 } from '@/lib/takeoff-pustaka'
 import type { TipeUkur } from '@/lib/takeoff-ukur'
 
+/** Lucide belum punya ikon tangga — digambar sendiri, dengan antarmuka yang sama (size). */
+function IkonTangga({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 20h5v-5h5v-5h5V5h3" />
+      <path d="M3 20V9" opacity={0.35} />
+    </svg>
+  )
+}
+
 export const IKON_KATEGORI: Record<string, React.ElementType> = {
   flag: Flag,
   columns: Columns3,
@@ -59,6 +69,7 @@ export const IKON_KATEGORI: Record<string, React.ElementType> = {
   brush: Paintbrush,
   fence: Fence,
   tree: TreePine,
+  stairs: IkonTangga,
 }
 
 export const IKON_TIPE: Record<TipeUkur, React.ElementType> = {
