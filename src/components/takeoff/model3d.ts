@@ -11,7 +11,7 @@
  * Mengubah parameter di kartu ukuran langsung mengubah bentuknya.
  */
 import type * as THREEType from 'three'
-import { PRESET_BY_KEY, paramEfektif, type MarkPustaka } from '@/lib/takeoff-pustaka'
+import { PRESET_BY_KEY, dasarPreset, paramEfektif, type MarkPustaka } from '@/lib/takeoff-pustaka'
 import { kotakSejajar, potongDinding, tempelKeDinding, tempelTalang, ukuranAtap, ukuranBukaan, type Bukaan, type GarisDinding } from '@/lib/takeoff-bukaan'
 
 type T = typeof THREEType
@@ -194,7 +194,7 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
   type Penempatan = { mark: Mark3D; ukuran: NonNullable<ReturnType<typeof ukuranBukaan>>; x: number; z: number; sudut: number; tebal: number }
   const penempatan: Penempatan[] = []
   for (const m of marks) {
-    if (m.tipe !== 'jumlah' || !BUKAAN.has(m.preset ?? '')) continue
+    if (m.tipe !== 'jumlah' || !BUKAAN.has(dasarPreset(m.preset))) continue
     const preset = PRESET_BY_KEY.get(m.preset!)!
     const uk = ukuranBukaan(m.preset!, paramEfektif(m, preset))
     if (!uk) continue
@@ -252,7 +252,7 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
 
   // atap pelana di lembar ini — talang menempel ke cucurannya
   const daftarAtap = marks
-    .filter((m) => m.tipe === 'luas' && m.preset === 'atap_genteng' && m.points.length >= 3)
+    .filter((m) => m.tipe === 'luas' && dasarPreset(m.preset) === 'atap_genteng' && m.points.length >= 3)
     .map((m) => {
       const pa = paramEfektif(m, PRESET_BY_KEY.get('atap_genteng')!)
       return ukuranAtap(m.points.map((q) => ({ x: q.x / pxPerM, y: q.y / pxPerM })), Hc, pa.kemiringan ?? 30, pa.overstek ?? 0.6)
@@ -279,7 +279,7 @@ export function bangunModel(THREE: T, bahan: Bahan, marks: Mark3D[], pxPerM: num
     const preset = m.preset ? PRESET_BY_KEY.get(m.preset) : undefined
     const p = preset ? paramEfektif(m, preset) : {}
     const pts = m.points.map(m2)
-    const kunci = m.preset ?? ''
+    const kunci = dasarPreset(m.preset)
 
     if (m.tipe === 'dinding') {
       const H = Number(m.tinggi) || 3

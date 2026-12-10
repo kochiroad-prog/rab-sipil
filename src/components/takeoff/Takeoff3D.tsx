@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import type { Mark3D } from './model3d'
+import { dasarPreset } from '@/lib/takeoff-pustaka'
 
 export type Lembar3D = {
   id: string
@@ -181,8 +182,8 @@ export default function Takeoff3D({
           const marks = l.marks
             .filter((m) => {
               const k = m.preset ?? ''
-              if (modeAtap === 'sembunyi' && ATAP.has(k)) return false
-              if (!tampilPlafon && k.startsWith('plafon')) return false
+              if (modeAtap === 'sembunyi' && ATAP.has(dasarPreset(k))) return false
+              if (!tampilPlafon && dasarPreset(k).startsWith('plafon')) return false
               return true
             })
             // titik acuan → (0,0): lembar-lembar satu gedung jadi sejajar
@@ -192,7 +193,7 @@ export default function Takeoff3D({
           if (modeAtap === 'tembus') {
             for (const anak of g.children) {
               const mk = marks.find((m) => m.id === anak.userData.id)
-              if (!mk || !ATAP.has(mk.preset ?? '')) continue
+              if (!mk || !ATAP.has(dasarPreset(mk.preset))) continue
               anak.traverse((o) => {
                 const mesh = o as InstanceType<typeof THREE.Mesh>
                 if (!mesh.isMesh) return

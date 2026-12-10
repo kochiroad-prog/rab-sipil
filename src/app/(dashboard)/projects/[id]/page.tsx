@@ -1,3 +1,4 @@
+import IdentitasProyek from '@/components/proyek/IdentitasProyek'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -76,12 +77,7 @@ export default async function ProjectDetailPage({
     <div className="space-y-8">
       <div className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-medium tracking-tight text-slate-900">{project.name}</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              {project.client_name ?? 'Tanpa klien'} · {project.location ?? 'Tanpa lokasi'}
-            </p>
-          </div>
+          <IdentitasProyek id={project.id} name={project.name} client={project.client_name} location={project.location} />
           <span
             className={`rounded-full px-3 py-1 text-xs font-semibold ${
               project.status === 'active'

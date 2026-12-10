@@ -40,7 +40,26 @@ export default async function TakeoffPage({ params }: { params: Promise<{ id: st
       .range(from, to)
       .returns<AhspRaw[]>(),
   )
-  const ahspItems: AhspOption[] = ahspRaw.map((a) => ({
+  // AHSP [Borongan] hanya dari lembar borongan proyek ini (bukan proyek lain), urut Zona A, B, C …
+  const { data: lembarB } = await supabase.from('borongan_sheets').select('id').eq('project_id', id)
+  const { data: itemB } = lembarB?.length
+    ? await supabase.from('borongan_items').select('ahsp_item_id').in('sheet_id', lembarB.map((l) => l.id)).not('ahsp_item_id', 'is', null)
+    : { data: [] as { ahsp_item_id: string | null }[] }
+  const boronganIni = new Set((itemB ?? []).map((i) => i.ahsp_item_id))
+  const urutBorongan = (a: AhspRaw, b: AhspRaw) => {
+    const ka = /^BRG-/.test(a.code ?? '') ? a.code! : null
+    const kb = /^BRG-/.test(b.code ?? '') ? b.code! : null
+    if (ka && kb) {
+      const [, za, na] = ka.split('-')
+      const [, zb, nb] = kb.split('-')
+      return za.length - zb.length || za.localeCompare(zb) || Number(na) - Number(nb)
+    }
+    return a.name.localeCompare(b.name, 'id')
+  }
+  const ahspItems: AhspOption[] = ahspRaw
+    .filter((a) => !/^BRG-/.test(a.code ?? '') || boronganIni.has(a.id))
+    .sort(urutBorongan)
+    .map((a) => ({
     id: a.id,
     code: a.code,
     name: a.name,

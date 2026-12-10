@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { pastikanMaterial } from '@/lib/daftar-material'
 import { createClient } from '@/lib/supabase/server'
-import { biayaMaterialPerSatuan, cekBaris, presetUntuk } from '@/lib/borongan'
+import { biayaMaterialPerSatuan, cekBaris, labelZona, presetUntuk, urutKodeZona } from '@/lib/borongan'
 
 type Hasil<T = undefined> = { ok: true; data?: T; pesan?: string } | { ok: false; error: string }
 
@@ -38,7 +38,7 @@ export async function buatLembar(projectId: string): Promise<Hasil<{ id: string 
 export async function simpanLembar(
   projectId: string,
   sheetId: string,
-  f: { judul?: string; worker_name?: string | null; labour_id?: string | null; tanggal?: string; total_tulisan?: number | null; catatan?: string | null; foto_urls?: string[] },
+  f: { judul?: string; termasuk_material?: boolean; worker_name?: string | null; labour_id?: string | null; tanggal?: string; total_tulisan?: number | null; catatan?: string | null; foto_urls?: string[] },
 ): Promise<Hasil> {
   const { supabase, user } = await konteks()
   if (!user) return { ok: false, error: 'Sesi habis' }
@@ -71,10 +71,21 @@ export async function simpanZona(
   z: { id?: string; sheet_id: string; kode: string; nama?: string | null; lantai?: string | null; total_tulisan?: number | null; catatan?: string | null; sort?: number },
 ): Promise<Hasil<{ id: string }>> {
   const { supabase } = await konteks()
-  const baris = { ...z, kode: z.kode.trim() || '?' }
+  const baris = { ...z, kode: z.kode.trim().toUpperCase() || '?' }
   const q = z.id ? supabase.from('borongan_zona').update(baris).eq('id', z.id) : supabase.from('borongan_zona').insert(baris)
   const { data, error } = await q.select('id').single()
   if (error || !data) return { ok: false, error: error?.message ?? 'Gagal' }
+  // Nama/kode zona berubah → nama AHSP [Borongan] & bagian RAB yang sudah terbit ikut berubah,
+  // supaya pencarian di Take-off & Purchasing memakai nama yang baru.
+  if (z.id) {
+    const { data: zn } = await supabase.from('borongan_zona').select('kode, nama, lantai').eq('id', z.id).maybeSingle()
+    const { data: its } = await supabase.from('borongan_items').select('id, uraian, ahsp_item_id, rab_item_id').eq('zona_id', z.id)
+    const label = labelZona(zn)
+    for (const it of its ?? []) {
+      if (it.ahsp_item_id) await supabase.from('ahsp_items').update({ name: `[Borongan] ${it.uraian} — ${label}` }).eq('id', it.ahsp_item_id)
+      if (it.rab_item_id) await supabase.from('rab_items').update({ section: label }).eq('id', it.rab_item_id)
+    }
+  }
   segar(projectId)
   return { ok: true, data: { id: data.id } }
 }
@@ -285,6 +296,9 @@ export async function terbitkanKeRab(projectId: string, sheetId: string): Promis
     supabase.from('borongan_zona').select('*').eq('sheet_id', sheetId),
     supabase.from('borongan_items').select('*').eq('sheet_id', sheetId).order('sort'),
   ])
+  // Terbit berurutan Zona A, B, C … lalu urutan baris di dalam zona, supaya bagian RAB urut alfabet.
+  const kodeZ = new Map((zona ?? []).map((z) => [z.id, String(z.kode ?? '')]))
+  items?.sort((a, b) => urutKodeZona(kodeZ.get(a.zona_id) ?? '', kodeZ.get(b.zona_id) ?? '') || Number(a.sort ?? 0) - Number(b.sort ?? 0))
   const idItem = (items ?? []).map((i) => i.id)
   const { data: mats } = idItem.length ? await supabase.from('borongan_materials').select('*').in('item_id', idItem).order('sort') : { data: [] }
   // Jaring terakhir: bahan yang masih belum tertaut didaftarkan dulu ke Material,
@@ -303,7 +317,12 @@ export async function terbitkanKeRab(projectId: string, sheetId: string): Promis
   const { data: kat } = await supabase.from('ahsp_categories').select('id').ilike('name', '%borongan%').limit(1).maybeSingle()
 
   const { data: urutAkhir } = await supabase.from('rab_items').select('sort_order').eq('project_id', projectId).order('sort_order', { ascending: false }).limit(1).maybeSingle()
-  let sort = Number(urutAkhir?.sort_order ?? 0) + 1
+  // Baris yang sudah pernah terbit menyusun ulang urutannya mulai dari posisinya yang paling awal.
+  const rabLama = (items ?? []).map((i) => i.rab_item_id).filter(Boolean) as string[]
+  const { data: awal } = rabLama.length
+    ? await supabase.from('rab_items').select('sort_order').in('id', rabLama).order('sort_order').limit(1).maybeSingle()
+    : { data: null }
+  let sort = awal ? Number(awal.sort_order ?? 0) : Number(urutAkhir?.sort_order ?? 0) + 1
   let n = 0
   let dilewati = 0
   for (const it of items ?? []) {
@@ -316,17 +335,23 @@ export async function terbitkanKeRab(projectId: string, sheetId: string): Promis
     const m = (mats ?? []).filter((x) => x.item_id === it.id)
     const upah = Number(it.harga_upah)
     const matSat = biayaMaterialPerSatuan(m.map((x) => ({ koef: Number(x.koef), harga: Number(x.harga) })))
-    const hargaSatuan = Math.round((upah + matSat) * 100) / 100
+    // Harga tukang sudah termasuk material (bawaan): material TIDAK ditambahkan di atas
+    // harga tukang. Breakdown estimator hanya membagi harga itu jadi porsi material &
+    // jasa; kalau perkiraan material melebihi harga tukang, porsinya diskalakan turun.
+    const allIn = sheet.termasuk_material !== false
+    const skalaMat = allIn && matSat > upah && matSat > 0 ? upah / matSat : 1
+    const jasa = allIn ? Math.max(0, upah - matSat * skalaMat) : upah
+    const hargaSatuan = Math.round((allIn ? upah : upah + matSat) * 100) / 100
     const kodeZona = z?.kode ?? '?'
     const ahspBaris = {
       owner_id: user.id,
       category_id: kat?.id ?? null,
       code: `BRG-${kodeZona}-${String(it.sort ?? n + 1).padStart(2, '0')}`,
-      name: `[Borongan] ${it.uraian}${z?.nama ? ` — ${z.nama}` : ` — Zona ${kodeZona}`}`,
+      name: `[Borongan] ${it.uraian} — ${labelZona(z)}`,
       unit: it.satuan,
       unit_price: hargaSatuan,
       source: 'borongan',
-      notes: `Upah dari borongan ${sheet.worker_name ?? 'tukang'}; material dari breakdown estimator.`,
+      notes: allIn ? `Harga borongan ${sheet.worker_name ?? 'tukang'} sudah termasuk material; porsi material dari breakdown estimator.` : `Upah dari borongan ${sheet.worker_name ?? 'tukang'}; material dari breakdown estimator.`,
       updated_at: new Date().toISOString(),
     }
     let ahspId = it.ahsp_item_id as string | null
@@ -341,8 +366,8 @@ export async function terbitkanKeRab(projectId: string, sheetId: string): Promis
     }
     await supabase.from('ahsp_components').delete().eq('ahsp_item_id', ahspId)
     const komp = [
-      { ahsp_item_id: ahspId, component_type: 'labor', name: `Upah borongan ${sheet.worker_name ?? 'tukang'}`, unit: it.satuan, coefficient: 1, unit_price: upah },
-      ...m.map((x) => ({ ahsp_item_id: ahspId!, component_type: 'material', name: x.nama, unit: x.satuan, coefficient: Number(x.koef), unit_price: Number(x.harga), material_id: x.material_id })),
+      { ahsp_item_id: ahspId, component_type: 'labor', name: allIn ? `Jasa borongan ${sheet.worker_name ?? 'tukang'} (harga all-in dikurangi porsi material)` : `Upah borongan ${sheet.worker_name ?? 'tukang'}`, unit: it.satuan, coefficient: 1, unit_price: Math.round(jasa * 100) / 100 },
+      ...m.map((x) => ({ ahsp_item_id: ahspId!, component_type: 'material', name: x.nama, unit: x.satuan, coefficient: Number(x.koef), unit_price: Math.round(Number(x.harga) * skalaMat * 100) / 100, material_id: x.material_id })),
     ]
     const { error: ek } = await supabase.from('ahsp_components').insert(komp)
     if (ek) return { ok: false, error: `Komponen "${it.uraian}": ${ek.message}` }
@@ -350,17 +375,19 @@ export async function terbitkanKeRab(projectId: string, sheetId: string): Promis
     const rabBaris = {
       project_id: projectId,
       ahsp_item_id: ahspId,
-      section: `Zona ${kodeZona}${z?.nama ? ` · ${z.nama}` : ''}${z?.lantai ? ` (${z.lantai})` : ''}`,
+      section: labelZona(z),
       name: it.uraian,
       unit: it.satuan,
       volume: Number(it.volume),
       unit_price: hargaSatuan,
-      notes: m.length ? 'Borongan tukang + material estimator' : 'Borongan tukang (upah saja)',
+      notes: !m.length ? 'Borongan tukang (upah saja)' : allIn ? 'Borongan tukang (harga sudah termasuk material)' : 'Borongan tukang + material estimator',
+      material_pemborong: allIn && m.length > 0,
       updated_at: new Date().toISOString(),
     }
     let rabId = it.rab_item_id as string | null
     if (rabId) {
-      const { data: upd } = await supabase.from('rab_items').update(rabBaris).eq('id', rabId).select('id')
+      const { data: upd } = await supabase.from('rab_items').update({ ...rabBaris, sort_order: sort }).eq('id', rabId).select('id')
+      if (upd?.length) sort++
       if (!upd?.length) rabId = null
     }
     if (!rabId) {

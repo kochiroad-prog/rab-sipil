@@ -7,7 +7,7 @@
  * langsung tahu titik apa yang ada di gambar. Ukuran tetap di layar (dibagi skala).
  */
 import { useState, type ReactNode } from 'react'
-import { PRESET_BY_KEY, paramEfektif, type MarkPustaka } from '@/lib/takeoff-pustaka'
+import { PRESET_BY_KEY, dasarPreset, paramEfektif, type MarkPustaka } from '@/lib/takeoff-pustaka'
 import { ukuranBukaan } from '@/lib/takeoff-bukaan'
 
 /** Lebar nyata (m) pintu/jendela/bouvenlight dari parameternya. */
@@ -19,7 +19,8 @@ export function lebarBukaan(m: { preset?: string | null }) {
 
 type Props = { preset: string | null | undefined; x: number; y: number; s: number; warna: string; aktif?: boolean; sudut?: number; lebarPx?: number }
 
-export function SimbolTitik({ preset, x, y, s, warna, aktif, sudut = 0, lebarPx }: Props) {
+export function SimbolTitik({ preset: presetAsli, x, y, s, warna, aktif, sudut = 0, lebarPx }: Props) {
+  const preset = dasarPreset(presetAsli)
   const k = 1 / s
   const st = { stroke: warna, strokeWidth: aktif ? 2.6 : 1.8, vectorEffect: 'non-scaling-stroke' as const, fill: 'none' }
   const isi = { fill: warna, stroke: 'none' }

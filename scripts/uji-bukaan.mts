@@ -38,5 +38,9 @@ cek('tinggi talang = cucuran − 0,1', dekat(tl.tinggi, 3.5 - 0.6 * Math.tan(Mat
 cek('talang sisi utara ke utara', dekat(tempelTalang({ x: 3, y: 0.2 }, [atap])!.y, -0.68))
 cek('talang jauh dari atap dibiarkan', tempelTalang({ x: 6, y: 20 }, [atap]) === null)
 cek('ujung talang tidak melewati ujung atap', tempelTalang({ x: 13, y: 9 }, [atap])!.x <= 12.6 + 1e-9)
+// varian pintu/jendela memakai bentuk induknya
+cek('pintu kayu = bukaan pintu', ukuranBukaan('pintu_kayu', { lebar_pintu: 0.8, tinggi_pintu: 2.1 })?.jenis === 'pintu')
+cek('pintu PVC KM lebar 0,7', dekat(ukuranBukaan('pintu_pvc_km', { lebar_pintu: 0.7, tinggi_pintu: 2 })!.lebar, 0.7))
+cek('jendela nako = bukaan jendela', ukuranBukaan('jendela_nako', { lebar_jendela: 0.6, tinggi_jendela: 1.2 })?.jenis === 'jendela')
 console.log(gagal ? `\n${gagal} GAGAL` : '\nSemua lolos')
 process.exit(gagal ? 1 : 0)

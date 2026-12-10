@@ -70,6 +70,8 @@ export type PresetDef = {
   tipe: TipeUkur
   params: ParamDef[]
   turunan: TurunanDef[]
+  /** Preset induk untuk gambar 2D/3D & deteksi bukaan (mis. semua varian pintu → 'pintu'). */
+  dasar?: string
 }
 
 const sudut = (deg: number) => Math.cos((Math.min(Math.max(deg, 0), 75) * Math.PI) / 180) || 1
@@ -332,6 +334,21 @@ export const PRESET: PresetDef[] = [
     ],
   },
 
+  {
+    key: 'plafon_pvc',
+    kategori: 'plafon',
+    dasar: 'plafon_gypsum',
+    label: 'Plafon PVC',
+    deskripsi: 'Klik sudut ruangan. Panel PVC + rangka hollow, list dari keliling.',
+    tipe: 'luas',
+    params: [{ key: 'pengurang', label: 'Pengurang (void)', satuan: 'm²', awal: 0, langkah: 0.1 }],
+    turunan: [
+      { kunci: 'plafon', label: 'Plafon PVC', satuan: 'm²', teks: 'luas − pengurang', rumus: (g, p) => Math.max(0, g.luas - p.pengurang), cari: [['plafon', 'pvc'], ['plafond', 'pvc'], ['platon', 'pvc']] },
+      { kunci: 'rangka', label: 'Rangka plafon hollow', satuan: 'm²', teks: 'luas − pengurang', rumus: (g, p) => Math.max(0, g.luas - p.pengurang), cari: [['rangka', 'plafon', 'hollow'], ['rangka', 'hollow']] },
+      { kunci: 'list', label: 'List PVC', satuan: 'm', teks: 'keliling', rumus: (g) => g.keliling, cari: [['list', 'pvc'], ['list', 'plafon']] },
+    ],
+  },
+
   // ---------------- Atap ----------------
   {
     key: 'atap_genteng',
@@ -370,6 +387,49 @@ export const PRESET: PresetDef[] = [
     turunan: [{ kunci: 'kanopi', label: 'Kanopi', satuan: 'm²', teks: 'luas ÷ cos(kemiringan)', rumus: (g, p) => g.luas / sudut(p.kemiringan), cari: [['kanopi'], ['spandek'], ['alderon'], ['polycarbonate']] }],
   },
 
+  {
+    key: 'atap_upvc',
+    kategori: 'atap',
+    dasar: 'atap_genteng',
+    label: 'Atap uPVC + baja ringan',
+    deskripsi: 'Klik sudut DENAH atap (proyeksi). Lembaran uPVC di atas rangka baja ringan.',
+    tipe: 'luas',
+    params: [
+      { key: 'kemiringan', label: 'Kemiringan', satuan: '°', awal: 20, langkah: 5 },
+      { key: 'overstek', label: 'Overstek', satuan: 'm', awal: 0.6, langkah: 0.1 },
+      { key: 'panjang_nok', label: 'Panjang nok/bubungan', satuan: 'm', awal: 0, langkah: 0.5 },
+    ],
+    turunan: [
+      { kunci: 'rangka', label: 'Rangka atap baja ringan', satuan: 'm²', teks: '(luas + keliling × overstek) ÷ cos(kemiringan)', rumus: (g, p) => (g.luas + g.keliling * p.overstek) / sudut(p.kemiringan), cari: [['rangka', 'baja', 'ringan'], ['baja', 'ringan']] },
+      { kunci: 'penutup', label: 'Penutup atap uPVC', satuan: 'm²', teks: 'sama dengan rangka', rumus: (g, p) => (g.luas + g.keliling * p.overstek) / sudut(p.kemiringan), cari: [['atap', 'upvc'], ['upvc']] },
+      { kunci: 'nok', label: 'Nok uPVC', satuan: 'm', teks: 'panjang nok', rumus: (_g, p) => p.panjang_nok, cari: [['nok', 'upvc'], ['bubung'], ['nok']] },
+      { kunci: 'lisplang', label: 'Lisplang', satuan: 'm', teks: 'keliling + 8 × overstek', rumus: (g, p) => g.keliling + 8 * p.overstek, cari: [['lisplang']] },
+    ],
+  },
+  {
+    key: 'atap_kayu',
+    kategori: 'atap',
+    dasar: 'atap_genteng',
+    label: 'Atap kuda-kuda kayu + genteng',
+    deskripsi: 'Klik sudut DENAH atap. Kuda-kuda, gording, usuk & reng kayu; genteng di atasnya.',
+    tipe: 'luas',
+    params: [
+      { key: 'kemiringan', label: 'Kemiringan', satuan: '°', awal: 30, langkah: 5 },
+      { key: 'overstek', label: 'Overstek', satuan: 'm', awal: 0.6, langkah: 0.1 },
+      { key: 'panjang_nok', label: 'Panjang nok/bubungan', satuan: 'm', awal: 0, langkah: 0.5 },
+      { key: 'jarak_kuda', label: 'Jarak antar kuda-kuda', satuan: 'm', awal: 3, langkah: 0.5 },
+      { key: 'kayu_kuda', label: 'Volume kayu per kuda-kuda', satuan: 'm³', awal: 0.2, langkah: 0.02, bantuan: 'Bentang ±6 m ≈ 0,2 m³ (balok 8/12)' },
+    ],
+    turunan: [
+      { kunci: 'kuda', label: 'Kuda-kuda kayu', satuan: 'm³', teks: '(⌈panjang bangunan ÷ jarak⌉ + 1) × kayu per kuda-kuda; panjang ≈ keliling ÷ 4', rumus: (g, p) => (Math.ceil(g.keliling / 4 / Math.max(0.5, p.jarak_kuda)) + 1) * p.kayu_kuda, cari: [['kuda-kuda', 'konvensional'], ['kuda-kuda', 'kayu'], ['kuda-kuda']] },
+      { kunci: 'rangka', label: 'Gording, usuk & reng kayu', satuan: 'm²', teks: '(luas + keliling × overstek) ÷ cos(kemiringan)', rumus: (g, p) => (g.luas + g.keliling * p.overstek) / sudut(p.kemiringan), cari: [['rangka', 'atap', 'genteng', 'kayu'], ['rangka', 'atap', 'kayu']] },
+      { kunci: 'penutup', label: 'Penutup atap genteng', satuan: 'm²', teks: 'sama dengan rangka', rumus: (g, p) => (g.luas + g.keliling * p.overstek) / sudut(p.kemiringan), cari: [['genteng'], ['penutup', 'atap']] },
+      { kunci: 'nok', label: 'Bubungan / nok', satuan: 'm', teks: 'panjang nok', rumus: (_g, p) => p.panjang_nok, cari: [['bubung', 'genteng'], ['nok']] },
+      { kunci: 'lisplang', label: 'Lisplang', satuan: 'm', teks: 'keliling + 8 × overstek', rumus: (g, p) => g.keliling + 8 * p.overstek, cari: [['lisplang']] },
+      { kunci: 'cat', label: 'Pengawet / cat kayu ekspos', satuan: 'm²', teks: 'keliling × overstek', rumus: (g, p) => g.keliling * p.overstek, cari: [['cat', 'kayu'], ['pengawet']] },
+    ],
+  },
+
   // ---------------- Pintu ----------------
   {
     key: 'pintu',
@@ -387,6 +447,63 @@ export const PRESET: PresetDef[] = [
       { kunci: 'daun', label: 'Daun pintu', satuan: 'bh', teks: 'n × daun', rumus: (g, p) => g.n * p.daun, cari: [['daun', 'pintu'], ['pintu', 'panel'], ['pintu']] },
       { kunci: 'kunci', label: 'Kunci + engsel', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['kunci', 'pintu'], ['kunci', 'tanam'], ['engsel']] },
       { kunci: 'cat', label: 'Cat/plitur kusen & daun', satuan: 'm²', teks: 'n × lebar × tinggi × 2', rumus: (g, p) => g.n * p.lebar_pintu * p.tinggi_pintu * 2, cari: [['cat', 'kayu'], ['plitur'], ['melamin']] },
+    ],
+  },
+
+  {
+    key: 'pintu_kayu',
+    kategori: 'pintu',
+    dasar: 'pintu',
+    label: 'Pintu kayu panel',
+    deskripsi: 'Klik tiap pintu kayu bertipe sama.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar_pintu', label: 'Lebar', satuan: 'm', awal: 0.9, langkah: 0.05 },
+      { key: 'tinggi_pintu', label: 'Tinggi', satuan: 'm', awal: 2.1, langkah: 0.05 },
+      { key: 'daun', label: 'Daun per pintu', satuan: 'daun', awal: 1, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'kusen', label: 'Kusen kayu', satuan: 'm', teks: 'n × (2 × tinggi + lebar)', rumus: (g, p) => g.n * (2 * p.tinggi_pintu + p.lebar_pintu), cari: [['kusen', 'kayu'], ['kusen', 'pintu']] },
+      { kunci: 'daun', label: 'Daun pintu panel kayu', satuan: 'm²', teks: 'n × lebar × tinggi', rumus: (g, p) => g.n * p.lebar_pintu * p.tinggi_pintu, cari: [['daun', 'pintu', 'panel'], ['daun', 'pintu']] },
+      { kunci: 'kunci', label: 'Kunci tanam', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['kunci', 'tanam', 'silinder'], ['kunci', 'tanam']] },
+      { kunci: 'engsel', label: 'Engsel pintu', satuan: 'bh', teks: 'n × daun × 3', rumus: (g, p) => g.n * p.daun * 3, cari: [['engsel', 'pintu']] },
+      { kunci: 'cat', label: 'Cat / plitur kayu', satuan: 'm²', teks: 'n × lebar × tinggi × 2', rumus: (g, p) => g.n * p.lebar_pintu * p.tinggi_pintu * 2, cari: [['cat', 'kayu'], ['plitur']] },
+    ],
+  },
+  {
+    key: 'pintu_aluminium_kaca',
+    kategori: 'pintu',
+    dasar: 'pintu',
+    label: 'Pintu aluminium kaca',
+    deskripsi: 'Klik tiap pintu aluminium kaca (toko, kantor, teras).',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar_pintu', label: 'Lebar', satuan: 'm', awal: 0.9, langkah: 0.05 },
+      { key: 'tinggi_pintu', label: 'Tinggi', satuan: 'm', awal: 2.15, langkah: 0.05 },
+      { key: 'daun', label: 'Daun per pintu', satuan: 'daun', awal: 1, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'kusen', label: 'Kusen aluminium', satuan: 'm', teks: 'n × (2 × tinggi + lebar)', rumus: (g, p) => g.n * (2 * p.tinggi_pintu + p.lebar_pintu), cari: [['kusen', 'aluminium']] },
+      { kunci: 'daun', label: 'Daun pintu kaca rangka aluminium', satuan: 'm²', teks: 'n × lebar × tinggi', rumus: (g, p) => g.n * p.lebar_pintu * p.tinggi_pintu, cari: [['pintu', 'kaca', 'aluminium'], ['pintu', 'aluminium']] },
+      { kunci: 'kunci', label: 'Kunci / handle pintu', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['kunci', 'tanam', 'silinder'], ['kunci', 'tanam']] },
+      { kunci: 'engsel', label: 'Engsel / floor hinge', satuan: 'bh', teks: 'n × daun', rumus: (g, p) => g.n * p.daun, cari: [['floor', 'hinge'], ['engsel', 'tanam'], ['engsel']] },
+    ],
+  },
+  {
+    key: 'pintu_pvc_km',
+    kategori: 'pintu',
+    dasar: 'pintu',
+    label: 'Pintu PVC kamar mandi',
+    deskripsi: 'Klik tiap pintu kamar mandi PVC.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar_pintu', label: 'Lebar', satuan: 'm', awal: 0.7, langkah: 0.05 },
+      { key: 'tinggi_pintu', label: 'Tinggi', satuan: 'm', awal: 2.0, langkah: 0.05 },
+      { key: 'daun', label: 'Daun per pintu', satuan: 'daun', awal: 1, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'pintu', label: 'Pintu PVC + kusen', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['pintu', 'upvc', '70'], ['pintu', 'upvc'], ['pintu', 'pvc']] },
+      { kunci: 'kunci', label: 'Kunci kamar mandi', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['kunci', 'kamar', 'mandi'], ['kunci', 'tanam']] },
     ],
   },
 
@@ -420,6 +537,114 @@ export const PRESET: PresetDef[] = [
     turunan: [
       { kunci: 'kusen', label: 'Kusen bouvenlight', satuan: 'm', teks: 'n × 2(lebar + tinggi)', rumus: (g, p) => g.n * 2 * (p.lebar_bv + p.tinggi_bv), cari: [['kusen']] },
       { kunci: 'kaca', label: 'Kaca bouvenlight', satuan: 'm²', teks: 'n × lebar × tinggi', rumus: (g, p) => g.n * p.lebar_bv * p.tinggi_bv, cari: [['kaca']] },
+    ],
+  },
+
+  {
+    key: 'jendela_kayu',
+    kategori: 'jendela',
+    dasar: 'jendela',
+    label: 'Jendela kayu (daun kaca)',
+    deskripsi: 'Kusen & daun kayu berkaca, engsel kupu-kupu.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar_jendela', label: 'Lebar', satuan: 'm', awal: 1.2, langkah: 0.05 },
+      { key: 'tinggi_jendela', label: 'Tinggi', satuan: 'm', awal: 1.2, langkah: 0.05 },
+      { key: 'daun', label: 'Daun per jendela', satuan: 'daun', awal: 2, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'kusen', label: 'Kusen kayu', satuan: 'm', teks: 'n × 2(lebar + tinggi)', rumus: (g, p) => g.n * 2 * (p.lebar_jendela + p.tinggi_jendela), cari: [['kusen', 'kayu'], ['kusen', 'jendela']] },
+      { kunci: 'daun', label: 'Daun jendela kaca kayu', satuan: 'm²', teks: 'n × lebar × tinggi', rumus: (g, p) => g.n * p.lebar_jendela * p.tinggi_jendela, cari: [['jendela', 'kaca', 'kayu'], ['pintu', 'jendela', 'kaca']] },
+      { kunci: 'kaca', label: 'Kaca polos 5 mm', satuan: 'm²', teks: 'n × lebar × tinggi × 0,75', rumus: (g, p) => g.n * p.lebar_jendela * p.tinggi_jendela * 0.75, cari: [['kaca', 'polos', '5 mm'], ['kaca', 'polos']] },
+      { kunci: 'engsel', label: 'Engsel kupu-kupu', satuan: 'bh', teks: 'n × daun × 2', rumus: (g, p) => g.n * p.daun * 2, cari: [['engsel', 'kupu'], ['engsel', 'jendela']] },
+      { kunci: 'aksesoris', label: 'Hak angin + grendel', satuan: 'bh', teks: 'n × daun', rumus: (g, p) => g.n * p.daun, cari: [['engsel', 'angin'], ['grendel']] },
+      { kunci: 'cat', label: 'Cat / plitur kayu', satuan: 'm²', teks: 'n × 2(lebar + tinggi) × 0,25', rumus: (g, p) => g.n * 2 * (p.lebar_jendela + p.tinggi_jendela) * 0.25, cari: [['cat', 'kayu'], ['plitur']] },
+    ],
+  },
+  {
+    key: 'jendela_aluminium',
+    kategori: 'jendela',
+    dasar: 'jendela',
+    label: 'Jendela aluminium (casement)',
+    deskripsi: 'Kusen & daun aluminium, buka samping/atas.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar_jendela', label: 'Lebar', satuan: 'm', awal: 1.2, langkah: 0.05 },
+      { key: 'tinggi_jendela', label: 'Tinggi', satuan: 'm', awal: 1.2, langkah: 0.05 },
+      { key: 'daun', label: 'Daun per jendela', satuan: 'daun', awal: 2, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'jendela', label: 'Jendela kaca rangka aluminium', satuan: 'm²', teks: 'n × lebar × tinggi', rumus: (g, p) => g.n * p.lebar_jendela * p.tinggi_jendela, cari: [['jendela', 'kaca', 'aluminium'], ['jendela', 'aluminium']] },
+      { kunci: 'kusen', label: 'Kusen aluminium', satuan: 'm', teks: 'n × 2(lebar + tinggi)', rumus: (g, p) => g.n * 2 * (p.lebar_jendela + p.tinggi_jendela), cari: [['kusen', 'aluminium']] },
+      { kunci: 'aksesoris', label: 'Handle + engsel jendela', satuan: 'bh', teks: 'n × daun', rumus: (g, p) => g.n * p.daun, cari: [['handle', 'jendela'], ['engsel', 'jendela']] },
+    ],
+  },
+  {
+    key: 'jendela_geser',
+    kategori: 'jendela',
+    dasar: 'jendela',
+    label: 'Jendela geser aluminium (sliding)',
+    deskripsi: 'Dua daun geser di rel, kusen aluminium.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar_jendela', label: 'Lebar', satuan: 'm', awal: 1.5, langkah: 0.05 },
+      { key: 'tinggi_jendela', label: 'Tinggi', satuan: 'm', awal: 1.2, langkah: 0.05 },
+      { key: 'daun', label: 'Daun per jendela', satuan: 'daun', awal: 2, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'jendela', label: 'Jendela kaca rangka aluminium', satuan: 'm²', teks: 'n × lebar × tinggi', rumus: (g, p) => g.n * p.lebar_jendela * p.tinggi_jendela, cari: [['jendela', 'kaca', 'aluminium'], ['jendela', 'aluminium']] },
+      { kunci: 'kusen', label: 'Kusen aluminium + rel', satuan: 'm', teks: 'n × 2(lebar + tinggi)', rumus: (g, p) => g.n * 2 * (p.lebar_jendela + p.tinggi_jendela), cari: [['kusen', 'aluminium']] },
+      { kunci: 'kunci', label: 'Kunci geser', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['kunci', 'slot'], ['grendel']] },
+    ],
+  },
+  {
+    key: 'jendela_upvc',
+    kategori: 'jendela',
+    dasar: 'jendela',
+    label: 'Jendela uPVC',
+    deskripsi: 'Jendela kaca uPVC lengkap kusen & aksesoris.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar_jendela', label: 'Lebar', satuan: 'm', awal: 1.15, langkah: 0.05 },
+      { key: 'tinggi_jendela', label: 'Tinggi', satuan: 'm', awal: 1.3, langkah: 0.05 },
+      { key: 'daun', label: 'Daun per jendela', satuan: 'daun', awal: 2, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'jendela', label: 'Jendela kaca uPVC', satuan: 'bh', teks: 'n', rumus: (g) => g.n, cari: [['jendela', 'upvc', '2 daun'], ['jendela', 'upvc']] },
+    ],
+  },
+  {
+    key: 'jendela_nako',
+    kategori: 'jendela',
+    dasar: 'jendela',
+    label: 'Jendela nako',
+    deskripsi: 'Kaca nako bilah dengan rangka aluminium.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar_jendela', label: 'Lebar', satuan: 'm', awal: 0.6, langkah: 0.05 },
+      { key: 'tinggi_jendela', label: 'Tinggi', satuan: 'm', awal: 1.2, langkah: 0.05 },
+      { key: 'daun', label: 'Daun per jendela', satuan: 'daun', awal: 2, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'jendela', label: 'Jendela nako aluminium', satuan: 'm²', teks: 'n × lebar × tinggi', rumus: (g, p) => g.n * p.lebar_jendela * p.tinggi_jendela, cari: [['nako', 'aluminium'], ['nako']] },
+      { kunci: 'kusen', label: 'Kusen', satuan: 'm', teks: 'n × 2(lebar + tinggi)', rumus: (g, p) => g.n * 2 * (p.lebar_jendela + p.tinggi_jendela), cari: [['kusen', 'aluminium'], ['kusen']] },
+    ],
+  },
+  {
+    key: 'jendela_mati',
+    kategori: 'jendela',
+    dasar: 'jendela',
+    label: 'Jendela kaca mati (fixed)',
+    deskripsi: 'Kaca tidak bisa dibuka, kusen aluminium.',
+    tipe: 'jumlah',
+    params: [
+      { key: 'lebar_jendela', label: 'Lebar', satuan: 'm', awal: 1.0, langkah: 0.05 },
+      { key: 'tinggi_jendela', label: 'Tinggi', satuan: 'm', awal: 1.5, langkah: 0.05 },
+      { key: 'daun', label: 'Daun per jendela', satuan: 'daun', awal: 2, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'kusen', label: 'Kusen aluminium', satuan: 'm', teks: 'n × 2(lebar + tinggi)', rumus: (g, p) => g.n * 2 * (p.lebar_jendela + p.tinggi_jendela), cari: [['kusen', 'aluminium']] },
+      { kunci: 'kaca', label: 'Kaca polos 5 mm', satuan: 'm²', teks: 'n × lebar × tinggi', rumus: (g, p) => g.n * p.lebar_jendela * p.tinggi_jendela, cari: [['kaca', 'polos', '5 mm'], ['kaca', 'polos']] },
     ],
   },
 
@@ -573,6 +798,22 @@ export const PRESET: PresetDef[] = [
     turunan: [
       { kunci: 'kerok', label: 'Kerok cat lama', satuan: 'm²', teks: '(p × tinggi − bukaan) × sisi', rumus: (g, p) => Math.max(0, g.panjang * p.tinggi - p.pengurang) * p.sisi, cari: [['kerok'], ['bongkar', 'cat']] },
       { kunci: 'cat', label: 'Cat dinding', satuan: 'm²', teks: '(p × tinggi − bukaan) × sisi', rumus: (g, p) => Math.max(0, g.panjang * p.tinggi - p.pengurang) * p.sisi, cari: [['cat', 'dinding'], ['pengecatan', 'dinding'], ['cat', 'tembok']] },
+    ],
+  },
+  {
+    key: 'cat_plafon',
+    kategori: 'finishing',
+    dasar: 'plafon_gypsum',
+    label: 'Cat finishing plafon',
+    deskripsi: 'Klik sudut plafon yang dicat (baru maupun cat ulang).',
+    tipe: 'luas',
+    params: [
+      { key: 'pengurang', label: 'Pengurang (void, downlight)', satuan: 'm²', awal: 0, langkah: 0.1 },
+      { key: 'eksterior', label: 'Plafon luar/teras (1 = ya)', satuan: '', awal: 0, langkah: 1 },
+    ],
+    turunan: [
+      { kunci: 'plamir', label: 'Plamir & amplas', satuan: 'm²', teks: 'luas − pengurang', rumus: (g, p) => Math.max(0, g.luas - p.pengurang), cari: [['plamir', 'plafon'], ['plamir']] },
+      { kunci: 'cat', label: 'Cat plafon (1 dasar + 2 penutup)', satuan: 'm²', teks: 'luas − pengurang', rumus: (g, p) => Math.max(0, g.luas - p.pengurang), cari: [['pengecatan', 'plafon', 'interior'], ['cat', 'plafon'], ['pengecatan', 'plafon']] },
     ],
   },
   {
@@ -1092,8 +1333,9 @@ export function bukaanMark(m: MarkPustaka): number {
   if (!preset || m.tipe !== 'jumlah') return 0
   const p = paramEfektif(m, preset)
   const n = m.points.length
-  if (preset.key === 'pintu') return n * p.lebar_pintu * p.tinggi_pintu
-  if (preset.key === 'jendela') return n * p.lebar_jendela * p.tinggi_jendela
+  const d = preset.dasar ?? preset.key
+  if (d === 'pintu') return n * p.lebar_pintu * p.tinggi_pintu
+  if (d === 'jendela') return n * p.lebar_jendela * p.tinggi_jendela
   if (preset.key === 'boven') return n * p.lebar_bv * p.tinggi_bv
   return 0
 }
@@ -1127,4 +1369,10 @@ export function denganTinggi<T extends MarkPustaka>(m: T, nilai: number): T {
   const v = Math.round(Math.max(0.05, nilai) * 100) / 100
   if (PARAM_KOLOM[k] === 'tinggi') return { ...m, tinggi: v }
   return { ...m, params: { ...(m.params ?? {}), [k]: v } }
+}
+
+/** Preset induk untuk gambar & bukaan: varian pintu → 'pintu', varian jendela → 'jendela', dst. */
+export function dasarPreset(key: string | null | undefined): string {
+  if (!key) return ''
+  return PRESET_BY_KEY.get(key)?.dasar ?? key
 }

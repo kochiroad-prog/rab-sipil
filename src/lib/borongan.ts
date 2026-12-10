@@ -372,3 +372,23 @@ export function materialPerZona(
   }
   return [...hasil.values()].sort((a, b) => b.biaya - a.biaya)
 }
+
+/** Urutan zona A, B, … Z, AA (alfabet, angka dibaca sebagai angka). */
+export const urutKodeZona = (a: string, b: string) =>
+  a.length - b.length || a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' })
+
+/** Kode zona berikutnya yang belum dipakai: A, B, … Z, AA, AB, … */
+export function kodeZonaBerikut(dipakai: string[]): string {
+  const ada = new Set(dipakai.map((k) => k.trim().toUpperCase()))
+  for (let i = 0; i < 702; i++) {
+    const k = i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26))
+    if (!ada.has(k)) return k
+  }
+  return '?'
+}
+
+/** Label zona untuk nama AHSP & bagian RAB: "Zona A · Ruang kamar belakang (Lantai 1)". */
+export function labelZona(z: { kode?: string | null; nama?: string | null; lantai?: string | null } | null | undefined) {
+  const kode = z?.kode ?? '?'
+  return `Zona ${kode}${z?.nama ? ` · ${z.nama}` : ''}${z?.lantai ? ` (${z.lantai})` : ''}`
+}

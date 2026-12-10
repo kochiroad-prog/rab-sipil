@@ -173,3 +173,24 @@ export async function fillFromAhsp(formData: FormData) {
 
   revalidatePath(`/projects/${project_id}`)
 }
+
+/** Ganti nama proyek, klien & lokasi. Nama tidak boleh kosong. */
+export async function ubahIdentitasProyek(
+  id: string,
+  f: { name: string; client_name: string; location: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const supabase = await createClient()
+  const name = f.name.trim()
+  if (!name) return { ok: false, error: 'Nama proyek tidak boleh kosong' }
+  const { data, error } = await supabase
+    .from('projects')
+    .update({ name, client_name: f.client_name.trim() || null, location: f.location.trim() || null })
+    .eq('id', id)
+    .select('id')
+  if (error) return { ok: false, error: error.message }
+  if (!data?.length) return { ok: false, error: 'Proyek tidak ditemukan atau bukan milik Anda' }
+  revalidatePath(`/projects/${id}`, 'layout')
+  revalidatePath('/projects')
+  revalidatePath('/dashboard')
+  return { ok: true }
+}

@@ -6,6 +6,8 @@
  * dindingnya dilubangi di 3D. Murni (tanpa three.js) supaya dipakai 2D & 3D.
  */
 
+import { dasarPreset } from './takeoff-pustaka'
+
 export type Titik = { x: number; y: number }
 export type GarisDinding = { id: string; points: Titik[]; tinggi: number }
 
@@ -55,7 +57,8 @@ export type Bukaan = {
 }
 
 /** Ukuran & ketinggian bukaan dari preset + parameter (meter). */
-export function ukuranBukaan(preset: string, p: Record<string, number>): Omit<Bukaan, 'pusat'> | null {
+export function ukuranBukaan(presetAsli: string, p: Record<string, number>): Omit<Bukaan, 'pusat'> | null {
+  const preset = dasarPreset(presetAsli)
   if (preset === 'pintu') {
     const lebar = p.lebar_pintu || 0.9
     const tinggi = p.tinggi_pintu || 2.1
@@ -143,7 +146,7 @@ export function posisiBukaan2d(
   if (!pxPerM) return out
   const garis = marks.filter((m) => m.tipe === 'dinding').map((m) => ({ id: m.id, points: m.points, tinggi: Number(m.tinggi) || 3 }))
   for (const m of marks) {
-    if (m.tipe !== 'jumlah' || !m.preset || !['pintu', 'jendela', 'boven'].includes(m.preset)) continue
+    if (m.tipe !== 'jumlah' || !m.preset || !['pintu', 'jendela', 'boven'].includes(dasarPreset(m.preset))) continue
     const lebar = lebarDari(m)
     if (!lebar) continue
     m.points.forEach((p, i) => {

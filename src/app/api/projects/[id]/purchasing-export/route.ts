@@ -55,7 +55,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     .eq('project_id', id)
   const spek = (spekRaw ?? []).map((s) => ({ ...s, harga: s.harga === null ? null : Number(s.harga) }))
   const rows = terapkanSpekKeBelanja(
-    aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien), componentsByAhspItem, materials),
+    aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien && !r.material_pemborong), componentsByAhspItem, materials),
     spek,
   )
 

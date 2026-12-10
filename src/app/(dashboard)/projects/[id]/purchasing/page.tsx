@@ -97,7 +97,7 @@ export default async function PurchasingPage({
   // Material yang dibelanjakan sendiri oleh klien (diatur di Harga & Margin) TIDAK ikut dibeli.
   const barisKlien = (rabItems ?? []).filter((r) => r.material_klien)
   const rows = terapkanSpekKeBelanja(
-    aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien), componentsByAhspItem, materials),
+    aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien && !r.material_pemborong), componentsByAhspItem, materials),
     spek,
   )
   for (const r of rows) {

@@ -92,6 +92,7 @@ export type RabItem = {
   sort_order: number
   notes: string | null
   material_klien: boolean
+  material_pemborong?: boolean
   created_at: string
   updated_at: string
 }
