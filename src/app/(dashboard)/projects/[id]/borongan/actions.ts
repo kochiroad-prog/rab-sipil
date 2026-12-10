@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { pastikanMaterial } from '@/lib/daftar-material'
 import { createClient } from '@/lib/supabase/server'
 import { biayaMaterialPerSatuan, cekBaris, presetUntuk } from '@/lib/borongan'
 
@@ -127,7 +128,14 @@ export async function simpanMaterial(
   projectId: string,
   m: { id?: string; item_id: string; material_id: string | null; nama: string; satuan: string; koef: number; harga: number; sumber?: 'manual' | 'saran' | 'database' },
 ): Promise<Hasil<{ id: string }>> {
-  const { supabase } = await konteks()
+  const { supabase, user } = await konteks()
+  // Bahan ketikan langsung didaftarkan ke Material supaya tidak ada bahan yang
+  // muncul di RAB/Purchasing tanpa ada di menu Material.
+  if (!m.material_id && user) {
+    const r = await pastikanMaterial(supabase, user.id, { nama: m.nama, satuan: m.satuan, harga: m.harga })
+    if (r.id) m = { ...m, material_id: r.id, sumber: m.sumber ?? 'manual' }
+    if (r.baru) revalidatePath('/materials')
+  }
   const q = m.id ? supabase.from('borongan_materials').update(m).eq('id', m.id) : supabase.from('borongan_materials').insert(m)
   const { data, error } = await q.select('id').single()
   if (error || !data) return { ok: false, error: error?.message ?? 'Gagal' }
@@ -172,17 +180,8 @@ export async function daftarkanMaterial(projectId: string, materialRowId: string
   const { data: m } = await supabase.from('borongan_materials').select('*').eq('id', materialRowId).maybeSingle()
   if (!m) return { ok: false, error: 'Material tidak ditemukan' }
   if (m.material_id) return { ok: true, pesan: 'Sudah tertaut ke database' }
-  const { data: ada } = await supabase.from('materials_v').select('id').ilike('name', m.nama).eq('unit', m.satuan).limit(1).maybeSingle()
-  let id = ada?.id
-  if (!id) {
-    const { data: baru, error } = await supabase
-      .from('materials')
-      .insert({ owner_id: user.id, name: m.nama, unit: m.satuan, price: m.harga, category: 'lainnya', kind: 'count', specification: 'Didaftarkan dari breakdown borongan — periksa harga & kategori.' })
-      .select('id')
-      .single()
-    if (error || !baru) return { ok: false, error: error?.message ?? 'Gagal mendaftarkan' }
-    id = baru.id
-  }
+  const { id } = await pastikanMaterial(supabase, user.id, { nama: m.nama, satuan: m.satuan, harga: Number(m.harga) })
+  if (!id) return { ok: false, error: 'Gagal mendaftarkan ke database Material' }
   await supabase.from('borongan_materials').update({ material_id: id, sumber: 'database' }).eq('id', materialRowId)
   segar(projectId)
   revalidatePath('/materials')
@@ -199,7 +198,7 @@ export async function terapkanSaran(
   itemIds?: string[],
   timpaSemua = false,
 ): Promise<Hasil<{ diisi: number; upahSaja: number; tidakDikenal: string[]; dilewati: number }>> {
-  const { supabase } = await konteks()
+  const { supabase, user } = await konteks()
   let q = supabase.from('borongan_items').select('id, uraian, satuan').eq('sheet_id', sheetId)
   if (itemIds?.length) q = q.in('id', itemIds)
   const { data: items } = await q
@@ -216,6 +215,8 @@ export async function terapkanSaran(
     return v
   }
 
+  const cacheDaftar = new Map<string, string | null>()
+  let adaBaru = false
   const timpa = timpaSemua || !!itemIds?.length
   let diisi = 0
   let dilewati = 0
@@ -240,9 +241,12 @@ export async function terapkanSaran(
     let sort = 0
     for (const s of p.material) {
       const db = s.cari && s.satuanDb ? await cariDb(s.cari, s.satuanDb) : null
+      // Bahan resep yang belum ada di Material → didaftarkan sebagai material milik user.
+      const daftar = !db && user ? await pastikanMaterial(supabase, user.id, s.cadangan, cacheDaftar) : null
+      if (daftar?.baru) adaBaru = true
       baris.push({
         item_id: it.id,
-        material_id: db?.id ?? null,
+        material_id: db?.id ?? daftar?.id ?? null,
         nama: db ? s.cari : s.cadangan.nama,
         satuan: db?.unit ?? s.cadangan.satuan,
         koef: s.koef,
@@ -261,6 +265,7 @@ export async function terapkanSaran(
     if (error) return { ok: false, error: error.message }
   }
   segar(projectId)
+  if (adaBaru) revalidatePath('/materials')
   return { ok: true, data: { diisi, upahSaja, tidakDikenal, dilewati } }
 }
 
@@ -282,6 +287,18 @@ export async function terbitkanKeRab(projectId: string, sheetId: string): Promis
   ])
   const idItem = (items ?? []).map((i) => i.id)
   const { data: mats } = idItem.length ? await supabase.from('borongan_materials').select('*').in('item_id', idItem).order('sort') : { data: [] }
+  // Jaring terakhir: bahan yang masih belum tertaut didaftarkan dulu ke Material,
+  // supaya komponen AHSP & Purchasing selalu menunjuk material yang nyata.
+  const cacheDaftar = new Map<string, string | null>()
+  for (const x of mats ?? []) {
+    if (x.material_id) continue
+    const r = await pastikanMaterial(supabase, user.id, { nama: x.nama, satuan: x.satuan, harga: Number(x.harga) }, cacheDaftar)
+    if (r.id) {
+      x.material_id = r.id
+      await supabase.from('borongan_materials').update({ material_id: r.id, sumber: 'database' }).eq('id', x.id)
+    }
+  }
+  if (cacheDaftar.size) revalidatePath('/materials')
   const zonaById = new Map((zona ?? []).map((z) => [z.id, z]))
   const { data: kat } = await supabase.from('ahsp_categories').select('id').ilike('name', '%borongan%').limit(1).maybeSingle()
 

@@ -72,7 +72,7 @@ export default function PurchasingTable({
                 <tr key={r.key}>
                   <td className="px-4 py-3">
                     <span className="text-slate-900">{r.materialName}</span>
-                    {!r.matched && <span className="ml-2 text-xs text-amber-600">belum cocok</span>}
+                    {!r.matched && (r.matchedId ? <span className="ml-2 text-xs text-amber-600">satuan beda — cek konversi</span> : <a href="/materials" className="ml-2 text-xs font-semibold text-amber-600 hover:underline">belum ada di Material →</a>)}
                     {(r.merk || r.spesifikasi) && (
                       <p className="text-xs font-medium text-brand-700">
                         {[r.merk, r.spesifikasi].filter(Boolean).join(' · ')}

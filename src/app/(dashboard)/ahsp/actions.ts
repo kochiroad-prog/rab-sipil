@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { pastikanMaterial } from '@/lib/daftar-material'
 
 export async function addAhspItem(formData: FormData) {
   const supabase = await createClient()
@@ -43,7 +44,7 @@ export async function addAhspComponent(formData: FormData) {
   const supabase = await createClient()
   const ahsp_item_id = String(formData.get('ahsp_item_id') ?? '')
   const component_type = String(formData.get('component_type') ?? 'material')
-  const material_id = String(formData.get('material_id') ?? '') || null
+  let material_id = String(formData.get('material_id') ?? '') || null
   const coefficient = Number(formData.get('coefficient') ?? 0)
   let name = String(formData.get('name') ?? '').trim()
   let unit = String(formData.get('unit') ?? '').trim()
@@ -67,6 +68,19 @@ export async function addAhspComponent(formData: FormData) {
   }
 
   if (!name || !unit) return
+
+  // Bahan yang diketik tanpa memilih dari Material → didaftarkan ke Material dulu,
+  // supaya tidak ada komponen bahan yang tidak punya padanan di menu Material.
+  if (component_type === 'material' && !material_id) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (user) {
+      const r = await pastikanMaterial(supabase, user.id, { nama: name, satuan: unit, harga: unit_price })
+      material_id = r.id
+      if (r.baru) revalidatePath('/materials')
+    }
+  }
 
   await supabase.from('ahsp_components').insert({
     ahsp_item_id,
