@@ -23,3 +23,9 @@
   borongan Rp 52,5 jt yang sudah all-in.
 - Nama zona tampil sebagai `labelZona()`; mengganti nama zona ikut mengganti nama AHSP [Borongan]
   & bagian RAB. Zona selalu urut alfabet (`urutKodeZona`), terbit ke RAB urut zona.
+
+## RAB dari take-off selalu mengikuti ukurannya (10 Des 2026)
+- `sinkronRabTakeoff()` di takeoff/actions.ts: baris RAB ber-`dari_takeoff` diperbarui volumenya,
+  dan DIHAPUS bila ukurannya/lembarnya dihapus atau tautan AHSP-nya dilepas. Dipanggil di
+  `hapusMark`, `hapusLembar`, `simpanMark` (lewat `after()`), dan awal `kirimKeRab`.
+  Baris BARU tetap hanya lewat tombol "Kirim ke RAB".

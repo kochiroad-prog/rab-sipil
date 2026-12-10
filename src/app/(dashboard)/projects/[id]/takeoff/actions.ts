@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { satuanSetara, TIPE_INFO, type Titik, type TipeUkur } from '@/lib/takeoff-ukur'
 import { KOLOM_LEMBAR, tebakLembar } from '@/lib/takeoff-lantai'
@@ -40,6 +41,47 @@ export type MarkRow = {
 }
 
 const KOLOM_MARK = 'id, sheet_id, tipe, label, warna, points, tinggi, tebal, pengurang, ahsp_item_id, kategori, preset, params, tautan'
+
+type Klien = Awaited<ReturnType<typeof createClient>>
+
+/**
+ * Samakan baris RAB ber-`dari_takeoff` dengan hasil ukur yang ADA SEKARANG:
+ * volume diperbarui, dan baris yang ukurannya sudah dihapus (atau tautannya dilepas)
+ * ikut dihapus dari RAB. Tidak menambah baris baru — itu tetap lewat "Kirim ke RAB".
+ * Dipanggil otomatis tiap ukuran/lembar disimpan atau dihapus.
+ */
+async function sinkronRabTakeoff(supabase: Klien, projectId: string): Promise<{ diperbarui: number; dihapus: number }> {
+  const { data: lama } = await supabase.from('rab_items').select('id, ahsp_item_id, volume, unit').eq('project_id', projectId).eq('dari_takeoff', true)
+  if (!lama?.length) return { diperbarui: 0, dihapus: 0 }
+  const [{ data: sheets }, { data: marks }] = await Promise.all([
+    supabase.from('takeoff_sheets').select('id, px_per_m').eq('project_id', projectId),
+    supabase.from('takeoff_marks').select(KOLOM_MARK).eq('project_id', projectId),
+  ])
+  const skala = new Map((sheets ?? []).map((s) => [s.id, s.px_per_m ? Number(s.px_per_m) : null]))
+  const list = (marks ?? []) as unknown as (MarkPustaka & { sheet_id: string })[]
+  const rekap = new Map(rekapTakeoff(list, (m) => skala.get(m.sheet_id) ?? null).map((r) => [r.ahsp_item_id, r]))
+  let diperbarui = 0
+  const hapus: string[] = []
+  for (const b of lama) {
+    const r = b.ahsp_item_id ? rekap.get(b.ahsp_item_id) : undefined
+    if (!r || satuanSetara(b.unit) !== satuanSetara(r.satuanUkur) || r.volume <= 0) {
+      hapus.push(b.id)
+      continue
+    }
+    if (Math.abs(Number(b.volume) - r.volume) > 1e-6) {
+      const { error } = await supabase
+        .from('rab_items')
+        .update({ volume: r.volume, notes: `Dari take-off visual: ${r.asal.slice(0, 4).join(', ')} (${r.jumlahMark} ukuran)`, updated_at: new Date().toISOString() })
+        .eq('id', b.id)
+      if (!error) diperbarui++
+    }
+  }
+  if (hapus.length) await supabase.from('rab_items').delete().in('id', hapus)
+  if (diperbarui || hapus.length) {
+    revalidatePath(`/projects/${projectId}`, 'layout')
+  }
+  return { diperbarui, dihapus: hapus.length }
+}
 
 export async function tambahLembar(
   projectId: string,
@@ -113,6 +155,7 @@ export async function hapusLembar(projectId: string, sheetId: string): Promise<H
   const supabase = await createClient()
   const { error } = await supabase.from('takeoff_sheets').delete().eq('id', sheetId).eq('project_id', projectId)
   if (error) return { ok: false, error: error.message }
+  await sinkronRabTakeoff(supabase, projectId)
   revalidatePath(`/projects/${projectId}/takeoff`)
   return { ok: true }
 }
@@ -151,6 +194,7 @@ export async function simpanMark(
       : supabase.from('takeoff_marks').insert(m.id && sisip ? { ...row, id: m.id } : row)
   const { data, error } = await q.select(KOLOM_MARK).single()
   if (error || !data) return { ok: false, error: error?.message ?? 'Gagal menyimpan ukuran' }
+  after(() => sinkronRabTakeoff(supabase, projectId))
   return { ok: true, data: data as MarkRow }
 }
 
@@ -169,6 +213,7 @@ export async function hapusMark(projectId: string, id: string): Promise<Hasil> {
   const supabase = await createClient()
   const { error } = await supabase.from('takeoff_marks').delete().eq('id', id).eq('project_id', projectId)
   if (error) return { ok: false, error: error.message }
+  await sinkronRabTakeoff(supabase, projectId)
   return { ok: true }
 }
 
@@ -178,6 +223,8 @@ export async function hapusMark(projectId: string, id: string): Promise<Hasil> {
  */
 export async function kirimKeRab(projectId: string): Promise<Hasil<{ baru: number; diperbarui: number; dilewati: string[] }>> {
   const supabase = await createClient()
+  // Baris yang ukurannya sudah tidak ada dibuang dulu dari RAB.
+  await sinkronRabTakeoff(supabase, projectId)
   const [{ data: sheets }, { data: marks }] = await Promise.all([
     supabase.from('takeoff_sheets').select('id, px_per_m').eq('project_id', projectId),
     supabase.from('takeoff_marks').select(KOLOM_MARK).eq('project_id', projectId),
