@@ -14,13 +14,12 @@
   tidak ada di menu Material — harganya tebakan resep, tidak bisa diatur, dan
   Purchasing tidak bisa membawa supplier/merk. 19 bahan lama sudah ditautkan ulang.
 
-## Borongan: harga tukang bawaannya SUDAH termasuk material (10 Des 2026)
-- `borongan_sheets.termasuk_material` (default true). Saat terbit: harga satuan RAB = harga tukang;
-  breakdown material hanya MEMBAGI harga itu (porsi material + jasa = harga tukang, material
-  diskalakan turun bila perkiraannya melebihi harga), dan `rab_items.material_pemborong = true`
-  sehingga Purchasing tidak membelinya. Mode "kami beli sendiri" = perilaku lama (upah + material).
-- Pemicu: demo "Renovasi & Perawatan Rumah" — material estimator Rp 42,8 jt ditumpuk di atas
-  borongan Rp 52,5 jt yang sudah all-in.
+## Borongan: harga tukang = JASA SAJA secara bawaan (10 Des 2026, dikoreksi pemilik)
+- Bawaan (`borongan_sheets.termasuk_material = false`): HPP = upah tukang + material estimator,
+  material masuk Purchasing. Ini yang BENAR untuk demo "Renovasi & Perawatan Rumah"
+  (upah Rp 52,5 jt + material Rp 42,2 jt). Jangan ubah bawaan ini tanpa konfirmasi pemilik.
+- Pilihan per lembar "Pemborong — sudah termasuk material" (`true`): harga RAB = harga tukang,
+  breakdown hanya membagi porsi, `rab_items.material_pemborong = true` → tidak dibeli Purchasing.
 - Nama zona tampil sebagai `labelZona()`; mengganti nama zona ikut mengganti nama AHSP [Borongan]
   & bagian RAB. Zona selalu urut alfabet (`urutKodeZona`), terbit ke RAB urut zona.
 

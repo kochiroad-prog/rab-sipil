@@ -338,7 +338,7 @@ export async function terbitkanKeRab(projectId: string, sheetId: string): Promis
     // Harga tukang sudah termasuk material (bawaan): material TIDAK ditambahkan di atas
     // harga tukang. Breakdown estimator hanya membagi harga itu jadi porsi material &
     // jasa; kalau perkiraan material melebihi harga tukang, porsinya diskalakan turun.
-    const allIn = sheet.termasuk_material !== false
+    const allIn = sheet.termasuk_material === true
     const skalaMat = allIn && matSat > upah && matSat > 0 ? upah / matSat : 1
     const jasa = allIn ? Math.max(0, upah - matSat * skalaMat) : upah
     const hargaSatuan = Math.round((allIn ? upah : upah + matSat) * 100) / 100

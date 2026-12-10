@@ -251,7 +251,7 @@ export default function BoronganClient({ projectId, data, labours }: { projectId
           catatan={selisihSubtotal ? `Subtotal ditulis ${rp(sheet.total_tulisan!)}, jumlah per zona ${rp(jumlahZonaTulisan)}` : 'Subtotal = jumlah per zona'}
           warna={sheet.total_tulisan != null && Math.abs(sheet.total_tulisan - upahHitung) > 1000 ? 'text-red-600' : undefined}
         />
-        {sheet.termasuk_material !== false ? (
+        {sheet.termasuk_material === true ? (
           <>
             <Kpi label="Porsi material di dalam harga tukang" nilai={rp(Math.min(material, upahHitung))} catatan={`Perkiraan estimator · ${sudahMaterial}/${perluMaterial} baris — tidak ditambahkan ke harga`} />
             <Kpi label="HPP borongan (harga tukang, all-in)" nilai={rp(upahHitung)} catatan={`Jasa ≈ ${rp(Math.max(0, upahHitung - material))} · material dibeli pemborong, tidak masuk Purchasing`} gelap />
@@ -601,22 +601,22 @@ function KepalaLembar({ projectId, sheet, labours, jalan, pending }: { projectId
           <div className="mt-2 flex flex-wrap gap-1 rounded-full bg-slate-900/5 p-1 text-xs font-semibold">
             {(
               [
-                [true, 'Pemborong — harga tukang sudah termasuk material'],
                 [false, 'Kami beli sendiri — harga tukang jasa saja'],
+                [true, 'Pemborong — harga tukang sudah termasuk material'],
               ] as const
             ).map(([v, t]) => (
               <button
                 key={String(v)}
                 disabled={pending}
                 onClick={() => jalan(() => simpanLembar(projectId, sheet.id, { termasuk_material: v }), v ? 'Harga tukang dianggap sudah termasuk material. Terbitkan ulang ke RAB supaya HPP ikut berubah.' : 'Material dibeli sendiri: ditambahkan di atas harga tukang & masuk Purchasing. Terbitkan ulang ke RAB.')}
-                className={`rounded-full px-3 py-1.5 ${(sheet.termasuk_material !== false) === v ? 'bg-slate-900 text-white' : 'text-slate-500'}`}
+                className={`rounded-full px-3 py-1.5 ${(sheet.termasuk_material === true) === v ? 'bg-slate-900 text-white' : 'text-slate-500'}`}
               >
                 {t}
               </button>
             ))}
           </div>
           <p className="mt-2 text-[11px] text-slate-500">
-            {sheet.termasuk_material !== false
+            {sheet.termasuk_material === true
               ? 'Breakdown material hanya membagi harga tukang jadi porsi material & jasa (untuk analisa), tidak menambah HPP, dan tidak masuk daftar beli.'
               : 'Material dari breakdown ditambahkan di atas harga tukang dan masuk daftar beli Purchasing.'}
           </p>
