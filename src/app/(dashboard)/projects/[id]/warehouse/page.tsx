@@ -1,3 +1,4 @@
+import InputAngka from '@/components/InputAngka'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -119,7 +120,7 @@ export default async function ProjectWarehousePage({ params }: { params: Promise
           </select>
           <div className="grid grid-cols-2 gap-3">
             <input name="qty" type="number" step="0.01" required placeholder="Jumlah" className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-            <input name="unit_price" type="number" step="1" placeholder="Harga satuan" className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
+            <InputAngka name="unit_price" placeholder="Harga satuan" className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
           </div>
           <input name="reference" placeholder="Referensi (mis. no. PO, opsional)" className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
           <input name="note" placeholder="Catatan (opsional)" className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />

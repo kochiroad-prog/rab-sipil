@@ -28,20 +28,31 @@ const PO_STATUS_BADGE: Record<string, string> = {
 
 export default async function PurchasingPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ bagian?: string }>
 }) {
   const { id } = await params
+  const { bagian } = await searchParams
   const supabase = await createClient()
 
   const { data: project } = await supabase.from('projects').select('*').eq('id', id).single<Project>()
   if (!project) notFound()
 
-  const { data: rabItems } = await supabase
+  const { data: semuaRab } = await supabase
     .from('rab_items')
     .select('*')
     .eq('project_id', id)
     .returns<RabItem[]>()
+  // Kebutuhan bisa disaring per bagian RAB (mis. "Zona A · Ruang Tamu" dari borongan, atau bab RAB)
+  const daftarBagian = [...new Set((semuaRab ?? []).map((r) => r.section).filter((x): x is string => !!x))].sort()
+  const rabItems = bagian ? (semuaRab ?? []).filter((r) => r.section === bagian) : (semuaRab ?? [])
+  const asal = {
+    takeoff: (semuaRab ?? []).filter((r) => (r as RabItem & { dari_takeoff?: boolean }).dari_takeoff).length,
+    borongan: (semuaRab ?? []).filter((r) => (r.notes ?? '').startsWith('Borongan')).length,
+    total: (semuaRab ?? []).length,
+  }
 
   const ahspItemIds = Array.from(
     new Set((rabItems ?? []).map((it) => it.ahsp_item_id).filter((v): v is string => !!v))
@@ -157,6 +168,43 @@ export default async function PurchasingPage({
           )}
         </div>
       </div>
+
+      {/* asal data: dari mana daftar belanja ini dihitung */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+        <span className="font-semibold text-slate-900">Sumber daftar ini:</span>
+        <Link href={`/projects/${id}/takeoff`} className="rounded-full bg-slate-100 px-2.5 py-1 hover:bg-slate-200">
+          Take-off → {asal.takeoff} baris RAB
+        </Link>
+        <span className="text-slate-300">+</span>
+        <Link href={`/projects/${id}/borongan`} className="rounded-full bg-slate-100 px-2.5 py-1 hover:bg-slate-200">
+          Borongan → {asal.borongan} baris
+        </Link>
+        <span className="text-slate-300">+</span>
+        <Link href={`/projects/${id}`} className="rounded-full bg-slate-100 px-2.5 py-1 hover:bg-slate-200">
+          Input manual → {Math.max(0, asal.total - asal.takeoff - asal.borongan)} baris
+        </Link>
+        <span className="text-slate-400">→ RAB ({asal.total}) → komposisi bahan AHSP × volume → daftar beli di bawah</span>
+        {daftarBagian.length > 1 && (
+          <form className="ml-auto flex items-center gap-1.5">
+            <span className="text-slate-500">Saring bagian:</span>
+            <select name="bagian" defaultValue={bagian ?? ''} className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs">
+              <option value="">Semua bagian</option>
+              {daftarBagian.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+            <button className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white">Terapkan</button>
+          </form>
+        )}
+      </div>
+      {bagian && (
+        <p className="rounded-2xl bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+          Menampilkan kebutuhan material untuk <b>{bagian}</b> saja ({rabItems.length} pekerjaan).{' '}
+          <Link href={`/projects/${id}/purchasing`} className="font-semibold underline">Tampilkan semua</Link>
+        </p>
+      )}
 
       {project.status !== 'active' && (
         <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">

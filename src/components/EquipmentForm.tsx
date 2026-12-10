@@ -1,5 +1,6 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
 import { addEquipment } from '@/app/(dashboard)/equipment/actions'
 import PhotoUploadInput from '@/components/PhotoUploadInput'
 
@@ -43,7 +44,7 @@ export default function EquipmentForm() {
 
         <input name="serial_number" placeholder="No. seri (opsional)" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
         <input name="location" placeholder="Lokasi penyimpanan" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
-        <input name="purchase_price" type="number" step="1" placeholder="Harga beli (opsional)" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
+        <InputAngka name="purchase_price" placeholder="Harga beli (opsional)" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
         <input name="tarif_sewa_harian" type="number" step="1000" placeholder="Tarif sewa internal / hari (untuk HPP proyek)" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
 
         <label className="flex flex-col text-xs text-slate-500 sm:col-span-2">

@@ -1,5 +1,6 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Crown, ExternalLink, History, Loader2, RotateCcw, Store, Trash2, X } from 'lucide-react'
@@ -178,7 +179,7 @@ export default function MaterialDialog({
               </label>
               <label className="block sm:col-span-2">
                 <span className={lbl}>Harga per satuan *</span>
-                <input name="price" type="number" step="any" required defaultValue={m ? Number(m.price) : ''} className={`${input} mt-1`} />
+                <InputAngka name="price" required defaultValue={m ? Number(m.price) : ''} className={`${input} mt-1`} />
               </label>
               <label className="block sm:col-span-1">
                 <span className={lbl}>Waste %</span>
@@ -415,7 +416,7 @@ function TabSupplier({
               </option>
             ))}
           </select>
-          <input type="number" step="any" value={baru.harga} onChange={(e) => setBaru({ ...baru, harga: e.target.value })} placeholder={`Harga/${material.unit}`} className={input} />
+          <InputAngka value={baru.harga} onNilai={(v) => setBaru({ ...baru, harga: v })} placeholder={`Harga/${material.unit}`} className={input} />
           <input value={baru.catatan} onChange={(e) => setBaru({ ...baru, catatan: e.target.value })} placeholder="Catatan (min. order, ongkir…)" className={input} />
           <button
             disabled={pending || !baru.supplier_id}

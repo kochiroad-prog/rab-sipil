@@ -1,3 +1,4 @@
+import InputAngka from '@/components/InputAngka'
 import { addEquipmentService } from '@/app/(dashboard)/equipment/actions'
 import PhotoUploadInput from '@/components/PhotoUploadInput'
 
@@ -28,7 +29,7 @@ export default function EquipmentServiceForm({
             <option key={v} value={v}>{l}</option>
           ))}
         </select>
-        <input name="cost" type="number" step="1" placeholder="Biaya" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
+        <InputAngka name="cost" placeholder="Biaya" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
         <input name="vendor" placeholder="Bengkel/vendor" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
 
         <label className="flex flex-col text-xs text-slate-500 sm:col-span-2">

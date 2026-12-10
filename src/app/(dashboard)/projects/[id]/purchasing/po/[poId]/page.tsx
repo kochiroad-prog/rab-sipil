@@ -1,3 +1,4 @@
+import InputAngka from '@/components/InputAngka'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -218,7 +219,7 @@ export default async function PurchaseOrderDetailPage({
             <input type="hidden" name="id" value={po.id} />
             <input type="hidden" name="project_id" value={id} />
             <input name="invoice_number" placeholder="No. Invoice" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
-            <input name="invoice_amount" type="number" step="1" placeholder="Nominal invoice" defaultValue={po.total_amount} className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
+            <InputAngka name="invoice_amount" placeholder="Nominal invoice" defaultValue={po.total_amount} className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
             <input name="invoice_date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
             <PhotoUploadInput name="invoice_url" bucket="invoices" accept="image/*,.pdf" label="File Invoice (opsional)" className="sm:col-span-3" />
             <button className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:col-span-1">

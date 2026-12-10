@@ -1,5 +1,6 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Copy, Loader2, MessageCircle, Pencil, Plus, Search, ShieldAlert, Star, Trash2, UserRound, X } from 'lucide-react'
@@ -422,11 +423,11 @@ function FormTenagaKerja({ awal, onTutup, onOk }: { awal: Labour | null; onTutup
 
           <label className="block sm:col-span-2">
             <span className={lbl}>Upah harian (Rp)</span>
-            <input name="daily_rate" type="number" step="1000" defaultValue={awal ? Number(awal.daily_rate) : ''} className={`${input} mt-1`} />
+            <InputAngka name="daily_rate" defaultValue={awal ? Number(awal.daily_rate) : ''} className={`${input} mt-1`} />
           </label>
           <label className="block sm:col-span-2">
             <span className={lbl}>Upah per jam / lembur (Rp)</span>
-            <input name="hourly_rate" type="number" step="500" defaultValue={awal?.hourly_rate ?? ''} className={`${input} mt-1`} />
+            <InputAngka name="hourly_rate" defaultValue={awal?.hourly_rate ?? ''} className={`${input} mt-1`} />
           </label>
           <label className="block sm:col-span-2">
             <span className={lbl}>Pengali borongan</span>

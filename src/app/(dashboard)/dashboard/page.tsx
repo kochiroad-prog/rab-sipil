@@ -19,6 +19,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { Project } from '@/types/database'
 import BuildingScene from '@/components/three/BuildingScene'
 import Gauge from '@/components/ui/Gauge'
+import MulaiDariSini from '@/components/proyek/MulaiDariSini'
 
 const STATUS_LABEL: Record<Project['status'], string> = {
   draft: 'Draft',
@@ -76,6 +77,22 @@ export default async function DashboardPage() {
     supabase.from('labours').select('*', head),
   ])
 
+  // langkah persiapan akun — dibaca dari data, kartu hilang sendiri setelah semua beres
+  const [{ data: profil }, { count: nSupplier }, { count: nTukang }, { count: nMatSendiri }, { count: nPenyesuaian }] = await Promise.all([
+    supabase.from('company_profile').select('company_name').eq('owner_id', user?.id ?? '').maybeSingle(),
+    supabase.from('suppliers').select('id', head),
+    supabase.from('labours').select('id', head),
+    supabase.from('materials').select('id', head).eq('owner_id', user?.id ?? ''),
+    supabase.from('material_overrides').select('material_id', head),
+  ])
+  const langkahSiap = [
+    { judul: 'Profil & kop perusahaan', ket: 'nama, alamat, telepon — kop semua PDF', href: '/settings/company', beres: !!profil?.company_name },
+    { judul: 'Harga material', ket: 'sesuaikan harga & merk dengan toko langganan', href: '/materials', beres: (nMatSendiri ?? 0) + (nPenyesuaian ?? 0) > 0 },
+    { judul: 'Supplier', ket: 'toko + rekening untuk PO & pembayaran', href: '/suppliers', beres: (nSupplier ?? 0) > 0 },
+    { judul: 'Tenaga kerja', ket: 'tukang, mandor, kenek + upah harian', href: '/labours', beres: (nTukang ?? 0) > 0 },
+    { judul: 'Proyek pertama', ket: 'unggah denah → take-off → RAB', href: '/projects/new', beres: (totalProjects ?? 0) > 0 },
+  ]
+
   const total = totalProjects ?? 0
   const active = activeProjects ?? 0
   const draft = draftProjects ?? 0
@@ -115,6 +132,8 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <MulaiDariSini langkah={langkahSiap} />
+
       {/* ================= HERO ================= */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="relative min-h-[780px] overflow-hidden rounded-[36px] md:min-h-[560px]">

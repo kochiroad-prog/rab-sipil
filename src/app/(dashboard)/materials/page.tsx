@@ -1,3 +1,4 @@
+import AlurMenu from '@/components/proyek/AlurMenu'
 import { createClient } from '@/lib/supabase/server'
 import type { Material, Supplier } from '@/types/database'
 import MaterialsBrowser from '@/components/MaterialsBrowser'
@@ -30,6 +31,7 @@ export default async function MaterialsPage({ searchParams }: { searchParams: Pr
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Database Material</h1>
+        <AlurMenu langkah={[{ t: 'Material & harga', ini: true }, { t: 'Komposisi AHSP', href: '/ahsp' }, { t: 'RAB proyek', href: '/projects' }, { t: 'Harga & Margin' }, { t: 'Belanja / PO', href: '/purchasing' }]} />
         <p className="mt-1 max-w-3xl text-sm text-slate-500">
           Katalog bahan konstruksi untuk AHSP, take-off, dan Purchasing. Semua material bisa disunting — material bawaan
           disimpan sebagai <b>penyesuaian milik Anda</b> (data bawaan tetap utuh dan bisa dikembalikan kapan saja).

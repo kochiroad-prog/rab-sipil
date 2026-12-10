@@ -32,5 +32,28 @@ cek('H lampu 1 titik ditulis 120.000 terdeteksi', selisih.some((s) => s.startsWi
 cek('N pembersihan 288.000 vs 240.000 terdeteksi', selisih.some((s) => s.startsWith('N Pembersihan')))
 cek('3 baris tanpa harga (R paralon, S scaffolding, T mobilisasi)', tanpa.length === 3)
 cek('semua baris dikenali pola material', tidakKenal.length === 0, tidakKenal)
+
+// ---- material per zona ----
+{
+  const { materialPerZona } = await import('../src/lib/borongan.ts')
+  const mz = materialPerZona(
+    [
+      { id: 'a', zona_id: 'A', volume: 10 },
+      { id: 'b', zona_id: 'B', volume: 4 },
+      { id: 'c', zona_id: 'A', volume: 99, dicoret: true },
+    ],
+    [
+      { item_id: 'a', material_id: 'CAT', nama: 'Cat', satuan: 'kg', koef: 0.3, harga: 30000 },
+      { item_id: 'b', material_id: 'CAT', nama: 'Cat', satuan: 'kg', koef: 0.3, harga: 30000 },
+      { item_id: 'b', material_id: null, nama: 'Kuas ', satuan: 'bh', koef: 0.25, harga: 15000 },
+      { item_id: 'c', material_id: 'CAT', nama: 'Cat', satuan: 'kg', koef: 1, harga: 30000 },
+    ],
+  )
+  const cat = mz.find((x) => x.kunci === 'CAT')!
+  cek('cat zona A = 10 × 0,3', Math.abs(cat.perZona.A - 3) < 1e-9)
+  cek('cat zona B = 4 × 0,3', Math.abs(cat.perZona.B - 1.2) < 1e-9)
+  cek('baris dicoret tidak menambah material', Math.abs(cat.total - 4.2) < 1e-9)
+  cek('material ketikan dikunci nama+satuan', mz.some((x) => x.kunci === 'kuas|bh' && x.perZona.B === 1))
+}
 console.log(gagal ? `\n${gagal} UJI GAGAL` : '\nSemua uji borongan lolos.')
 process.exit(gagal ? 1 : 0)

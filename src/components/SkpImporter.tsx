@@ -1,5 +1,6 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
 import { useMemo, useRef, useState } from 'react'
 import { Upload, Check } from 'lucide-react'
 import { insertDraftItems } from '@/app/(dashboard)/projects/actions'
@@ -338,11 +339,9 @@ export default function SkpImporter({
                         />
                       </td>
                       <td className="px-3 py-2 align-top">
-                        <input
-                          type="number"
-                          step="1"
+                        <InputAngka
                           value={r.unit_price}
-                          onChange={(e) => updateRow(r.material, { unit_price: Number(e.target.value) })}
+                          onNilai={(v) => updateRow(r.material, { unit_price: Number(v) })}
                           className="w-28 rounded border border-slate-200 px-2 py-1 text-right text-sm"
                         />
                       </td>

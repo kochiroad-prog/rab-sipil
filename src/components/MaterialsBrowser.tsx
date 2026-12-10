@@ -1,5 +1,7 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
+
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowDownUp, Eye, EyeOff, ImageIcon, Loader2, Pencil, Plus, Search, Store, Trash2, X } from 'lucide-react'
@@ -313,7 +315,7 @@ function HargaSel({ material, onSimpan }: { material: Material; onSimpan: (h: nu
       }}
       className="flex items-center justify-end gap-1"
     >
-      <input autoFocus type="number" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setEdit(false)} className="w-28 rounded border border-slate-300 px-1.5 py-1 text-right text-xs" />
+      <InputAngka autoFocus value={v} onNilai={setV} onKeyDown={(e) => e.key === 'Escape' && setEdit(false)} className="w-28 rounded border border-slate-300 px-1.5 py-1 text-right text-xs" />
       <button className="rounded bg-slate-900 px-2 py-1 text-xs text-white">OK</button>
     </form>
   )

@@ -1,5 +1,6 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
 import { useMemo, useRef, useState } from 'react'
 import { Upload, Loader2, Check, X } from 'lucide-react'
 import { insertDraftItems } from '@/app/(dashboard)/projects/actions'
@@ -529,13 +530,11 @@ export default function VisionEstimator({
                       </div>
                     </td>
                     <td className="px-3 py-2 align-top">
-                      <input
-                        type="number"
-                        step="1"
+                      <InputAngka
                         value={it.unit_price}
-                        onChange={(e) =>
+                        onNilai={(v) =>
                           setItems((arr) =>
-                            arr.map((x, xi) => (xi === i ? { ...x, unit_price: Number(e.target.value) } : x))
+                            arr.map((x, xi) => (xi === i ? { ...x, unit_price: Number(v) } : x))
                           )
                         }
                         className="w-28 rounded border border-slate-200 px-2 py-1 text-right text-sm"

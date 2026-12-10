@@ -1,5 +1,6 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
 import { Fragment, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronDown, ChevronRight, Loader2, Search, Tag, Trash2, X } from 'lucide-react'
@@ -11,6 +12,7 @@ import {
   type MaterialPilihan,
 } from '@/app/(dashboard)/projects/[id]/harga/actions'
 import { Panel, inputDasar, rp, tombolGelap, tombolTerang } from './ui'
+import { KATEGORI_MATERIAL } from '@/lib/material-konstanta'
 
 const angka = (n: number, d = 2) => n.toLocaleString('id-ID', { maximumFractionDigits: d })
 
@@ -219,10 +221,11 @@ function ModalSpek({
   const [cari, setCari] = useState(baris.nama.split(/\s+/).slice(0, 2).join(' '))
   const [hasilCari, setHasilCari] = useState<MaterialPilihan[] | null>(null)
   const [mencari, startCari] = useTransition()
+  const [kat, setKat] = useState('')
 
-  const jalankanCari = () =>
+  const jalankanCari = (k = kat) =>
     startCari(async () => {
-      setHasilCari(await cariMaterialReferensi(cari, baris.satuan))
+      setHasilCari(await cariMaterialReferensi(cari, baris.satuan, k || null))
     })
 
   const pilih = (m: MaterialPilihan) => {
@@ -294,7 +297,23 @@ function ModalSpek({
               placeholder="mis. semen tiga roda, keramik roman 40x40"
               className={inputDasar}
             />
-            <button type="button" onClick={jalankanCari} className={tombolTerang} disabled={mencari}>
+            <select
+              value={kat}
+              onChange={(e) => {
+                setKat(e.target.value)
+                jalankanCari(e.target.value)
+              }}
+              className={`${inputDasar} max-w-[11rem]`}
+              title="Kategori material"
+            >
+              <option value="">Semua kategori</option>
+              {Object.entries(KATEGORI_MATERIAL).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={() => jalankanCari()} className={tombolTerang} disabled={mencari}>
               {mencari ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
             </button>
           </div>
@@ -313,6 +332,7 @@ function ModalSpek({
                   <span>
                     <span className="font-medium text-slate-800">{m.name}</span>
                     {m.brand && <span className="ml-1 text-brand-700">· {m.brand}</span>}
+                    {m.category && <span className="ml-1 text-slate-400">· {KATEGORI_MATERIAL[m.category] ?? m.category}</span>}
                   </span>
                   <span className="shrink-0 text-slate-600">
                     {rp(m.price)}/{m.unit}
@@ -330,11 +350,9 @@ function ModalSpek({
           </label>
           <label className="block">
             <span className="text-xs font-medium text-slate-600">Harga per {baris.satuan}</span>
-            <input
-              type="number"
-              inputMode="decimal"
+            <InputAngka
               value={f.harga}
-              onChange={(e) => setF({ ...f, harga: e.target.value })}
+              onNilai={(v) => setF({ ...f, harga: v })}
               placeholder={`kosong = harga AHSP ${Math.round(baris.harga_ahsp)}`}
               className={`${inputDasar} mt-1`}
             />

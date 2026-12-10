@@ -119,7 +119,7 @@ export default function TakeoffClient({
   const [selId, setSelId] = useState<string | null>(null)
   const [view, setView] = useState({ s: 0.2, tx: 0, ty: 0 })
   const [uploading, setUploading] = useState<string | null>(null)
-  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; t: string; lanjut?: { href: string; label: string }[] } | null>(null)
   const [presetAktif, setPresetAktif] = useState<string | null>(null)
   const [pustakaBuka, setPustakaBuka] = useState(false)
   const [kartuId, setKartuId] = useState<string | null>(null)
@@ -768,6 +768,11 @@ export default function TakeoffClient({
       setMsg({
         ok: d.dilewati.length === 0,
         t: `RAB diperbarui: ${d.baru} baris baru, ${d.diperbarui} diperbarui.${d.dilewati.length ? ' Dilewati — ' + d.dilewati.join('; ') : ''}`,
+        lanjut: [
+          { href: `/projects/${projectId}`, label: 'Lihat RAB' },
+          { href: `/projects/${projectId}/harga`, label: 'Harga & Margin' },
+          { href: `/projects/${projectId}/purchasing`, label: 'Kebutuhan material (Purchasing)' },
+        ],
       })
       router.refresh()
     })
@@ -1097,7 +1102,19 @@ export default function TakeoffClient({
 
       {msg && (
         <div className={`flex items-start justify-between gap-3 rounded-2xl px-4 py-3 text-sm ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
-          {msg.t}
+          <div>
+            {msg.t}
+            {msg.lanjut && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="font-semibold">Langkah berikutnya:</span>
+                {msg.lanjut.map((l) => (
+                  <a key={l.href} href={l.href} className="rounded-full bg-white px-3 py-1 font-semibold text-slate-800 shadow-sm hover:bg-slate-50">
+                    {l.label} →
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
           <button onClick={() => setMsg(null)} aria-label="Tutup">
             <X size={16} />
           </button>

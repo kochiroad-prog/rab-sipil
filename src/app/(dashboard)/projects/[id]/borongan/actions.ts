@@ -143,18 +143,26 @@ export async function hapusMaterial(projectId: string, id: string): Promise<Hasi
   return { ok: true }
 }
 
-export async function cariMaterial(q: string) {
+export async function cariMaterial(q: string, kategori?: string | null) {
   const { supabase } = await konteks()
   const kata = q.trim()
-  if (kata.length < 2) return []
-  const { data } = await supabase
+  if (kata.length < 2 && !kategori) return []
+  let query = supabase
     .from('materials_v')
-    .select('id, name, unit, price, owner_id')
+    .select('id, name, unit, price, owner_id, category, brand')
     .eq('disembunyikan', false)
-    .ilike('name', `%${kata.replace(/[%_]/g, '')}%`)
-    .order('name')
-    .limit(25)
-  return (data ?? []).map((m) => ({ id: m.id, name: m.name, unit: m.unit, price: Number(m.price ?? 0), milikSendiri: !!m.owner_id }))
+  if (kata.length >= 2) query = query.ilike('name', `%${kata.replace(/[%_]/g, '')}%`)
+  if (kategori) query = query.eq('category', kategori)
+  const { data } = await query.order('name').limit(40)
+  return (data ?? []).map((m) => ({
+    id: m.id,
+    name: m.name,
+    unit: m.unit,
+    price: Number(m.price ?? 0),
+    milikSendiri: !!m.owner_id,
+    category: m.category as string,
+    brand: m.brand as string | null,
+  }))
 }
 
 /** Material ketikan → masuk database Material (milik user), lalu ditautkan. */

@@ -1,5 +1,6 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
 import { useRef, useState } from 'react'
 import AhspCombobox, { type AhspOption } from '@/components/AhspCombobox'
 import { addRabItem } from '@/app/(dashboard)/projects/actions'
@@ -78,14 +79,12 @@ export default function AddRabItemForm({
           placeholder="Volume"
           className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1"
         />
-        <input
+        <InputAngka
           name="unit_price"
-          type="number"
-          step="1"
           required
           placeholder="Harga satuan"
           value={unitPrice}
-          onChange={(e) => setUnitPrice(e.target.value)}
+          onNilai={(v) => setUnitPrice(v)}
           className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1"
         />
         <input

@@ -1,3 +1,5 @@
+import InputAngka from '@/components/InputAngka'
+import MaterialCombobox from '@/components/MaterialCombobox'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -64,18 +66,15 @@ export default async function AhspItemDetailPage({
             <option value="labor">Upah</option>
             <option value="equipment">Alat</option>
           </select>
-          <select name="material_id" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" defaultValue="">
-            <option value="">-- Pilih Material (opsional) --</option>
-            {(materials ?? []).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} ({m.unit}) - {formatRupiah(m.price)}
-              </option>
-            ))}
-          </select>
+          <MaterialCombobox
+            className="sm:col-span-2"
+            placeholder="Pilih material (opsional) — per kategori"
+            items={(materials ?? []).map((m) => ({ id: m.id, name: m.name, unit: m.unit, price: Number(m.price), category: m.category, brand: m.brand, code: m.code }))}
+          />
           <input name="name" placeholder="Nama (kalau tidak pilih material)" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
           <input name="unit" placeholder="Satuan" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
           <input name="coefficient" type="number" step="0.0001" required placeholder="Koefisien" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
-          <input name="unit_price" type="number" step="1" placeholder="Harga (kosongkan jika pilih material)" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
+          <InputAngka name="unit_price" placeholder="Harga (kosongkan jika pilih material)" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
           <input name="tkdn_percent" type="number" step="0.1" min={0} max={100} placeholder="TKDN % (opsional)" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
           <button className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:col-span-1">
             Tambah

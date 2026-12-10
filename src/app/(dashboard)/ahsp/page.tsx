@@ -1,3 +1,4 @@
+import InputAngka from '@/components/InputAngka'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import type { AhspItem, AhspCategory } from '@/types/database'
@@ -84,7 +85,7 @@ export default async function AhspPage({
           </select>
           <input name="name" required placeholder="Nama pekerjaan" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
           <input name="unit" required placeholder="Satuan" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
-          <input name="unit_price" type="number" step="1" required placeholder="Harga satuan" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
+          <InputAngka name="unit_price" required placeholder="Harga satuan" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
           <input name="tkdn_percent" type="number" step="0.1" min={0} max={100} placeholder="TKDN %" className="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-1" />
           <button className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:col-span-1">
             Tambah

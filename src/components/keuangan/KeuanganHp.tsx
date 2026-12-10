@@ -1,5 +1,6 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowDownLeft, Banknote, BrickWall, Check, ChevronRight, Copy, HandCoins, Lock, Phone, Plus, Receipt, X } from 'lucide-react'
@@ -272,7 +273,7 @@ function LembarMasuk({ projects, tutup }: { projects: { id: string; name: string
             </button>
           ))}
         </div>
-        <input inputMode="numeric" placeholder="Nominal (Rp)" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d]/g, '') })} className="w-full rounded-xl border border-slate-900/10 px-3 py-3 text-lg font-semibold" />
+        <InputAngka placeholder="Nominal (Rp)" value={f.amount} onNilai={(v) => setF({ ...f, amount: v.replace(/[^\d]/g, '') })} className="w-full rounded-xl border border-slate-900/10 px-3 py-3 text-lg font-semibold" />
         {f.amount && <p className="-mt-2 text-xs text-slate-500">{rp(Number(f.amount))}</p>}
         <input placeholder="Catatan" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} className="w-full rounded-xl border border-slate-900/10 px-3 py-2.5 text-sm" />
         <PhotoUploadInput name="bukti" bucket="payment-proofs" accept="image/*,.pdf" label="Bukti (opsional)" onChange={(u) => setF((x) => ({ ...x, bukti: u }))} />

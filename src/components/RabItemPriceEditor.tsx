@@ -1,5 +1,6 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
 import { useState } from 'react'
 import { updateRabItem } from '@/app/(dashboard)/projects/actions'
 
@@ -40,10 +41,8 @@ export default function RabItemPriceEditor({
     >
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="project_id" value={projectId} />
-      <input
+      <InputAngka
         name="unit_price"
-        type="number"
-        step="1"
         defaultValue={unitPrice}
         className="w-24 rounded border border-slate-300 px-1.5 py-1 text-right text-xs"
       />

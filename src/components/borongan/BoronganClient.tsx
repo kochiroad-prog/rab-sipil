@@ -1,5 +1,8 @@
 'use client'
 
+import InputAngka from '@/components/InputAngka'
+import { KATEGORI_MATERIAL } from '@/lib/material-konstanta'
+import { materialPerZona, type BarisMaterialZona } from '@/lib/borongan'
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -16,6 +19,7 @@ import {
   Loader2,
   Map as MapIcon,
   PackagePlus,
+  Package,
   Pencil,
   Plus,
   Search,
@@ -117,6 +121,16 @@ export default function BoronganClient({ projectId, data, labours }: { projectId
       else if (sukses || r.pesan) setMsg({ ok: true, t: r.pesan ?? sukses! })
       router.refresh()
     })
+
+  const [matZona, setMatZona] = useState<Record<string, boolean>>({})
+  const rekapMat = useMemo(
+    () =>
+      materialPerZona(
+        (data?.items ?? []).map((i) => ({ id: i.id, zona_id: i.zona_id, volume: Number(i.volume), dicoret: i.dicoret })),
+        data?.materials ?? [],
+      ),
+    [data],
+  )
 
   const matByItem = useMemo(() => {
     const m = new Map<string, Mat[]>()
@@ -366,11 +380,20 @@ export default function BoronganClient({ projectId, data, labours }: { projectId
                   ) : (
                     z.total_tulisan != null && <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Jumlah cocok</span>
                   )}
+                  <button
+                    onClick={() => setMatZona((m) => ({ ...m, [z.id]: !m[z.id] }))}
+                    className={`rounded-full px-2.5 py-1 font-semibold ${matZona[z.id] ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 hover:bg-slate-50'}`}
+                    title="Kebutuhan material zona ini"
+                  >
+                    <Package size={12} className="mr-1 inline" />
+                    Material zona · {rekapMat.filter((r) => r.perZona[z.id]).length}
+                  </button>
                   <button onClick={() => setEditZona(z)} className="rounded-full p-1.5 text-slate-400 hover:bg-white hover:text-slate-700" title="Ubah zona">
                     <Pencil size={14} />
                   </button>
                 </div>
               </header>
+              {matZona[z.id] && <TabelMaterialZona baris={rekapMat.filter((r) => r.perZona[z.id])} zonaId={z.id} />}
               {!terlipat && (
                 <div className="overflow-x-auto border-t border-slate-900/5 bg-white/60">
                   <table className="w-full min-w-[980px] text-sm">
@@ -470,6 +493,53 @@ export default function BoronganClient({ projectId, data, labours }: { projectId
           )
         })}
       </div>
+
+      {/* rekap material seluruh lembar, kolom per zona */}
+      {rekapMat.length > 0 && (
+        <section className="glass overflow-hidden rounded-[24px]">
+          <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div>
+              <p className="font-semibold text-slate-900">Rekap material per zona</p>
+              <p className="text-xs text-slate-500">
+                Kebutuhan = volume pekerjaan × koefisien material. Setelah <b>Terbitkan ke RAB</b>, angka ini yang dibaca Purchasing (dijumlah per proyek).
+              </p>
+            </div>
+            <span className="text-sm font-semibold text-slate-900">{rp(rekapMat.reduce((t, r) => t + r.biaya, 0))}</span>
+          </header>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="bg-slate-50 text-left text-xs text-slate-500">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Material</th>
+                  {zona.map((z) => (
+                    <th key={z.id} className="px-2 py-2 text-right font-medium" title={z.nama ?? ''}>
+                      {z.kode}
+                    </th>
+                  ))}
+                  <th className="px-3 py-2 text-right font-medium">Total</th>
+                  <th className="px-4 py-2 text-right font-medium">Biaya</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rekapMat.map((r) => (
+                  <tr key={r.kunci}>
+                    <td className="px-4 py-2 text-slate-800">
+                      {r.nama} <span className="text-xs text-slate-400">{r.satuan}</span>
+                    </td>
+                    {zona.map((z) => (
+                      <td key={z.id} className={`px-2 py-2 text-right ${r.perZona[z.id] ? 'text-slate-700' : 'text-slate-300'}`}>
+                        {r.perZona[z.id] ? fmt(r.perZona[z.id]) : '·'}
+                      </td>
+                    ))}
+                    <td className="px-3 py-2 text-right font-semibold text-slate-900">{fmt(r.total)}</td>
+                    <td className="px-4 py-2 text-right text-slate-700">{rp(r.biaya)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {itemMaterial && (
         <ModalMaterial
@@ -631,7 +701,8 @@ function ModalMaterial({
   pending: boolean
 }) {
   const [q, setQ] = useState('')
-  const [hasil, setHasil] = useState<{ id: string; name: string; unit: string; price: number }[]>([])
+  const [hasil, setHasil] = useState<{ id: string; name: string; unit: string; price: number; category: string }[]>([])
+  const [katCari, setKatCari] = useState('')
   const [manual, setManual] = useState({ nama: '', satuan: '', koef: '', harga: '' })
   const preset = presetUntuk(item.uraian, item.satuan)
   const perSat = biayaMaterialPerSatuan(materials)
@@ -673,12 +744,28 @@ function ModalMaterial({
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={async (e) => e.key === 'Enter' && setHasil(await cariMaterial(q))}
+              onKeyDown={async (e) => e.key === 'Enter' && setHasil(await cariMaterial(q, katCari || null))}
               placeholder="mis. cat tembok, kalsiboard, kabel…"
               className="w-full border-0 bg-transparent py-2 text-sm outline-none focus:ring-0"
             />
           </label>
-          <button onClick={async () => setHasil(await cariMaterial(q))} className={tombolTerang}>
+          <select
+            value={katCari}
+            onChange={async (e) => {
+              setKatCari(e.target.value)
+              setHasil(await cariMaterial(q, e.target.value || null))
+            }}
+            className={`${inputDasar} max-w-[11rem]`}
+            title="Kategori material"
+          >
+            <option value="">Semua kategori</option>
+            {Object.entries(KATEGORI_MATERIAL).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <button onClick={async () => setHasil(await cariMaterial(q, katCari || null))} className={tombolTerang}>
             Cari
           </button>
         </div>
@@ -687,7 +774,7 @@ function ModalMaterial({
             {hasil.map((h) => (
               <li key={h.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span className="min-w-0 truncate">
-                  {h.name} <span className="text-slate-400">· {h.unit} · {rp(h.price)}</span>
+                  {h.name} <span className="text-slate-400">· {KATEGORI_MATERIAL[h.category] ?? h.category} · {h.unit} · {rp(h.price)}</span>
                 </span>
                 <button
                   onClick={() =>
@@ -706,7 +793,7 @@ function ModalMaterial({
           <input value={manual.nama} onChange={(e) => setManual({ ...manual, nama: e.target.value })} placeholder="Nama material" className={`${inputDasar} sm:col-span-2`} />
           <input value={manual.satuan} onChange={(e) => setManual({ ...manual, satuan: e.target.value })} placeholder="Satuan" className={inputDasar} />
           <input value={manual.koef} onChange={(e) => setManual({ ...manual, koef: e.target.value })} placeholder={`Koef/${item.satuan}`} className={inputDasar} />
-          <input value={manual.harga} onChange={(e) => setManual({ ...manual, harga: e.target.value })} placeholder="Harga" className={inputDasar} />
+          <InputAngka value={manual.harga} onNilai={(v) => setManual({ ...manual, harga: v })} placeholder="Harga" className={inputDasar} />
         </div>
         <button
           disabled={!manual.nama || !manual.satuan}
@@ -752,7 +839,7 @@ function BarisMaterial({ projectId, m, volume, satuanItem, jalan }: { projectId:
       </label>
       <label className="hidden text-[11px] text-slate-400 sm:block">
         Harga/{m.satuan}
-        <input value={harga} onChange={(e) => setHarga(e.target.value)} onBlur={simpan} className="mt-0.5 w-full rounded-lg border border-slate-900/10 px-2 py-1 text-sm text-slate-900" />
+        <InputAngka value={harga} onNilai={(v) => setHarga(v)} onBlur={simpan} className="mt-0.5 w-full rounded-lg border border-slate-900/10 px-2 py-1 text-sm text-slate-900" />
       </label>
       <p className="hidden text-right text-xs text-slate-500 sm:block">
         <span className="block font-semibold text-slate-900">{rp(m.koef * m.harga)}/{satuanItem}</span>
@@ -810,7 +897,7 @@ function ModalItem({ projectId, awal, zona, onClose, jalan }: { projectId: strin
         </label>
         <label>
           <span className="text-xs font-medium text-slate-600">Upah / satuan</span>
-          <input inputMode="decimal" value={f.harga} onChange={(e) => setF({ ...f, harga: e.target.value })} placeholder="kosong = belum ada harga" className={`${inputDasar} mt-1`} />
+          <InputAngka value={f.harga} onNilai={(v) => setF({ ...f, harga: v })} placeholder="kosong = belum ada harga" className={`${inputDasar} mt-1`} />
         </label>
         <label className="col-span-2">
           <span className="text-xs font-medium text-slate-600">Total yang ditulis tukang (opsional)</span>
@@ -926,3 +1013,33 @@ function ModalZona({ projectId, awal, onClose, jalan }: { projectId: string; awa
   )
 }
 
+
+function TabelMaterialZona({ baris, zonaId }: { baris: BarisMaterialZona[]; zonaId: string }) {
+  if (!baris.length)
+    return <p className="border-t border-slate-900/5 bg-amber-50/60 px-4 py-2.5 text-xs text-amber-800">Belum ada material di zona ini — buka tombol material di tiap pekerjaan, atau pakai “Isi material otomatis”.</p>
+  const total = baris.reduce((t, r) => t + (r.perZona[zonaId] ?? 0) * r.harga, 0)
+  return (
+    <div className="border-t border-slate-900/5 bg-white/60 px-4 py-2.5">
+      <table className="w-full text-xs">
+        <tbody className="divide-y divide-slate-900/5">
+          {baris.map((r) => (
+            <tr key={r.kunci}>
+              <td className="py-1.5 text-slate-700">{r.nama}</td>
+              <td className="py-1.5 text-right font-semibold text-slate-900">
+                {fmt(r.perZona[zonaId] ?? 0)} <span className="font-normal text-slate-400">{r.satuan}</span>
+              </td>
+              <td className="py-1.5 text-right text-slate-500">{rp((r.perZona[zonaId] ?? 0) * r.harga)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td className="pt-2 font-semibold text-slate-600">Total material zona</td>
+            <td />
+            <td className="pt-2 text-right font-semibold text-slate-900">{rp(total)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  )
+}

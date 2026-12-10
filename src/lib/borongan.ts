@@ -340,3 +340,35 @@ export function presetUntuk(uraian: string, satuan: string): PresetBorongan | nu
   const s = normalSatuan(satuan)
   return PRESET_BORONGAN.find((p) => p.cocok(u, s)) ?? null
 }
+
+/**
+ * Kebutuhan material per zona: Σ (volume baris × koefisien material) untuk setiap
+ * baris di zona itu. Material dikenali lewat material_id, atau nama+satuan bila
+ * diketik manual — kunci yang sama dipakai untuk rekap seluruh lembar, jadi satu
+ * material yang dipakai di beberapa zona tampil sebagai satu baris dengan kolom per zona.
+ */
+export type MaterialZonaMasuk = { item_id: string; material_id: string | null; nama: string; satuan: string; koef: number; harga: number }
+export type BarisMaterialZona = { kunci: string; nama: string; satuan: string; harga: number; perZona: Record<string, number>; total: number; biaya: number }
+
+export function materialPerZona(
+  baris: { id: string; zona_id: string; volume: number; dicoret?: boolean }[],
+  material: MaterialZonaMasuk[],
+): BarisMaterialZona[] {
+  const itemKe = new Map(baris.filter((b) => !b.dicoret).map((b) => [b.id, b]))
+  const hasil = new Map<string, BarisMaterialZona>()
+  for (const m of material) {
+    const b = itemKe.get(m.item_id)
+    if (!b) continue
+    const kunci = m.material_id ?? `${m.nama.trim().toLowerCase()}|${m.satuan.trim().toLowerCase()}`
+    const qty = Number(b.volume) * Number(m.koef)
+    let r = hasil.get(kunci)
+    if (!r) {
+      r = { kunci, nama: m.nama, satuan: m.satuan, harga: Number(m.harga), perZona: {}, total: 0, biaya: 0 }
+      hasil.set(kunci, r)
+    }
+    r.perZona[b.zona_id] = (r.perZona[b.zona_id] ?? 0) + qty
+    r.total += qty
+    r.biaya += qty * Number(m.harga)
+  }
+  return [...hasil.values()].sort((a, b) => b.biaya - a.biaya)
+}

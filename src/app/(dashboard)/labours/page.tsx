@@ -1,3 +1,4 @@
+import AlurMenu from '@/components/proyek/AlurMenu'
 import { createClient } from '@/lib/supabase/server'
 import type { Labour, WorkActivity } from '@/types/database'
 import TenagaKerjaClient, { type RekamJejak } from '@/components/TenagaKerjaClient'
@@ -41,6 +42,7 @@ export default async function LaboursPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Tenaga Kerja</h1>
+        <AlurMenu langkah={[{ t: 'Tukang & upah', ini: true }, { t: 'Borongan / AI Manpower', href: '/projects' }, { t: 'SPK & termin', href: '/upah-kerja' }, { t: 'Bayar upah', href: '/keuangan' }]} />
         <p className="mt-1 max-w-3xl text-sm text-slate-500">
           Data tukang, mandor, dan kenek untuk SPK, borongan, dan pembayaran upah — plus tabel produktivitas yang dipakai AI
           Manpower menyusun tim per proyek.

@@ -36,6 +36,13 @@ export default function AhspCombobox({
   const [query, setQuery] = useState(defaultSelected?.name ?? '')
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState<AhspOption | null>(defaultSelected)
+  const [kat, setKat] = useState<string | null>(null)
+  // kategori AHSP dengan jumlah item — urut terbanyak, supaya bab yang sering dipakai di depan
+  const kategori = useMemo(() => {
+    const per = new Map<string, number>()
+    for (const it of items) if (it.category_name) per.set(it.category_name, (per.get(it.category_name) ?? 0) + 1)
+    return [...per].sort((a, b) => b[1] - a[1])
+  }, [items])
   const wrapRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -50,14 +57,15 @@ export default function AhspCombobox({
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return items.slice(0, MAX_RESULTS)
+    const dasar = kat ? items.filter((it) => it.category_name === kat) : items
+    if (!q || selected) return dasar.slice(0, MAX_RESULTS)
     const tokens = q.split(/\s+/)
-    const filtered = items.filter((it) => {
+    const filtered = dasar.filter((it) => {
       const haystack = `${it.code ?? ''} ${it.name} ${it.category_name ?? ''}`.toLowerCase()
       return tokens.every((t) => haystack.includes(t))
     })
     return filtered.slice(0, MAX_RESULTS)
-  }, [items, query])
+  }, [items, query, kat, selected])
 
   function handleSelect(item: AhspOption) {
     setSelected(item)
@@ -101,8 +109,30 @@ export default function AhspCombobox({
           </button>
         )}
       </div>
-      {open && results.length > 0 && (
-        <div className="absolute z-20 mt-1 max-h-72 w-full min-w-[320px] overflow-auto rounded-md border border-slate-200 bg-white shadow-lg">
+      {open && (results.length > 0 || kat) && (
+        <div className="absolute z-20 mt-1 max-h-80 w-full min-w-[320px] overflow-auto rounded-md border border-slate-200 bg-white shadow-lg">
+          {kategori.length > 1 && (
+            <div className="sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-slate-100 bg-white/95 p-1.5 backdrop-blur [scrollbar-width:thin]">
+              <button
+                type="button"
+                onClick={() => setKat(null)}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${!kat ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+              >
+                Semua
+              </button>
+              {kategori.map(([k, n]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setKat(kat === k ? null : k)}
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${kat === k ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                >
+                  {k} <span className="opacity-60">{n}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {results.length === 0 && <div className="p-3 text-center text-sm text-slate-400">Tidak ada di kategori ini.</div>}
           {results.map((it) => (
             <button
               key={it.id}

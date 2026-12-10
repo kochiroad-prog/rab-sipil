@@ -1,3 +1,4 @@
+import InputAngka from '@/components/InputAngka'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -507,7 +508,7 @@ export default async function SpkDetailPage({
               <input name="qty" type="number" step="0.01" defaultValue={1} className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
               <input name="unit" placeholder="Satuan" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
               <div className="flex gap-2">
-                <input name="price" type="number" step="1" placeholder="Harga" className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
+                <InputAngka name="price" placeholder="Harga" className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
                 <button className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800">Tambah</button>
               </div>
             </form>
@@ -625,7 +626,7 @@ export default async function SpkDetailPage({
             <input type="hidden" name="project_id" value={id} />
             <input type="hidden" name="worker_name" value={spk.worker_name ?? ''} />
             <input name="description" required placeholder="mis. Termin 1 / DP / Retensi" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-2" />
-            <input name="amount" type="number" step="1" required placeholder="Jumlah" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
+            <InputAngka name="amount" required placeholder="Jumlah" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
             <button className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800">Tambah Termin</button>
             <label className="flex items-center gap-2 text-xs text-slate-600 sm:col-span-4">
               <input type="checkbox" name="is_retensi" /> Termin retensi (dibayar setelah semua termin biasa)

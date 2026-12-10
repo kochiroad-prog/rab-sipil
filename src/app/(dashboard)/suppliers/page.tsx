@@ -1,3 +1,4 @@
+import AlurMenu from '@/components/proyek/AlurMenu'
 import { createClient } from '@/lib/supabase/server'
 import type { Supplier } from '@/types/database'
 import SuppliersClient from '@/components/SuppliersClient'
@@ -25,6 +26,7 @@ export default async function SuppliersPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Database Supplier</h1>
+        <AlurMenu langkah={[{ t: 'Supplier & rekening', ini: true }, { t: 'Material (supplier utama)', href: '/materials' }, { t: 'PO proyek', href: '/purchasing' }, { t: 'Pembayaran', href: '/purchasing/pembayaran' }]} />
         <p className="mt-1 text-sm text-slate-500">
           Toko, depo, distributor, dan penyedia jasa. Rekening yang dicatat di sini dipakai saat membayar PO.
         </p>

@@ -237,17 +237,19 @@ export type MaterialPilihan = {
   brand: string | null
   specification: string | null
   supplier_id: string | null
+  category?: string
 }
 
 /** Cari material dari database (bawaan + penyesuaian milik user) untuk dijadikan referensi. */
-export async function cariMaterialReferensi(q: string, satuan?: string | null): Promise<MaterialPilihan[]> {
+export async function cariMaterialReferensi(q: string, satuan?: string | null, kategori?: string | null): Promise<MaterialPilihan[]> {
   const supabase = await createClient()
   const kata = q.trim().replace(/[%,()]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 4)
   let query = supabase
     .from('materials_v')
-    .select('id, name, unit, price, brand, specification, supplier_id')
+    .select('id, name, unit, price, brand, specification, supplier_id, category')
     .eq('disembunyikan', false)
-    .limit(30)
+    .limit(40)
+  if (kategori) query = query.eq('category', kategori)
   for (const k of kata) query = query.or(`name.ilike.%${k}%,brand.ilike.%${k}%,specification.ilike.%${k}%`)
   const { data } = await query.order('name')
   const rows = (data ?? []).map((m) => ({ ...m, price: Number(m.price) }))
