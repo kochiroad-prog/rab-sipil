@@ -75,6 +75,18 @@ export default async function QuotationDetailPage({
   const kop = kopDari(companyProfile)
   const ttd = ttdDari(companyProfile)
   const tanggalSurat = `${companyProfile?.kota ? `${companyProfile.kota}, ` : ''}${formatTanggalIndo(quotation.quote_date)}`
+  const termasuk = [
+    harga.per_kelompok.material.hpp > 0 && 'material',
+    harga.per_kelompok.upah.hpp > 0 && 'upah tenaga kerja',
+    'peralatan kerja',
+    (harga.per_kelompok.manajerial.hpp > 0 || harga.overhead > 0) && 'biaya manajemen & pengawasan proyek',
+    harga.per_kelompok.perijinan.hpp > 0 && 'perijinan',
+  ].filter(Boolean) as string[]
+  const adaMaterialKlien = items.some((it) => it.material_klien)
+  const kalimatTermasuk =
+    `Harga di atas sudah termasuk ${termasuk.slice(0, -1).join(', ')}${termasuk.length > 1 ? ' dan ' : ''}${termasuk[termasuk.length - 1]}` +
+    (adaMaterialKlien ? ', kecuali material pada pekerjaan bertanda "material disediakan pemilik"' : '') +
+    (Number(project.ppn_percent) > 0 ? `. Total Penawaran sudah termasuk PPN ${project.ppn_percent}%.` : ', belum termasuk PPN.')
   const kalimatBayar =
     companyProfile?.bank_rekening
       ? `Pembayaran dapat ditransfer ke rekening ${[companyProfile.bank_nama, companyProfile.bank_rekening].filter(Boolean).join(' ')}${companyProfile.bank_atas_nama ? ` a.n. ${companyProfile.bank_atas_nama}` : ''}.`
@@ -129,6 +141,7 @@ export default async function QuotationDetailPage({
       { label: 'Total Penawaran', nilai: rupiahPdf(total), utama: true },
     ],
     paragrafAkhir: [
+      kalimatTermasuk,
       quotation.closing_notes || defaultClosing,
       ...(quotation.valid_until ? [`Penawaran ini berlaku sampai dengan ${formatTanggalIndo(quotation.valid_until)}.`] : []),
       ...(kalimatBayar ? [kalimatBayar] : []),
@@ -263,6 +276,8 @@ export default async function QuotationDetailPage({
           </table>
         </div>
 
+        <p className="mt-4 rounded-lg border-l-4 border-slate-900 bg-slate-50 px-3 py-2 text-xs text-slate-700">{kalimatTermasuk}</p>
+
         <p className="mt-6 whitespace-pre-line text-slate-700">{quotation.closing_notes || defaultClosing}</p>
         {quotation.valid_until && (
           <p className="mt-2 text-xs text-slate-500">Penawaran ini berlaku sampai dengan {formatTanggalIndo(quotation.valid_until)}.</p>
@@ -295,10 +310,11 @@ function AnalisaInternal({
   projectId,
 }: {
   harga: ReturnType<typeof hitungHarga>
-  set: { margin_floor_pct: number; target_margin_pct: number }
+  set: { margin_floor_pct: number; target_margin_pct: number; overhead_kantor_pct: number; contingency_pct: number }
   diskonPct: number
   projectId: string
 }) {
+  const beban = (Number(set.overhead_kantor_pct) + Number(set.contingency_pct)) / 100
   const kel = (Object.keys(harga.per_kelompok) as KelompokRingkas[]).filter((k) => harga.per_kelompok[k].hpp > 0 || harga.per_kelompok[k].jual > 0)
   const warna = harga.status === 'aman' ? 'bg-emerald-500' : harga.status === 'di_bawah_target' ? 'bg-amber-400' : 'bg-red-500'
   const lebar = Math.max(0, Math.min(100, (harga.margin_pct / Math.max(set.target_margin_pct, 1)) * 100))
@@ -324,61 +340,50 @@ function AnalisaInternal({
 
       <div className="rounded-[22px] bg-white p-5 text-sm shadow-sm">
         <p className="font-semibold text-slate-900">Dari harga asal ke harga penawaran</p>
-        <table className="mt-2 w-full text-xs">
-          <thead className="text-slate-400">
-            <tr>
-              <th className="py-1 text-left font-medium">Komponen</th>
-              <th className="py-1 text-right font-medium">Harga asal</th>
-              <th className="py-1 text-right font-medium">Di penawaran</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {kel.map((k) => {
-              const { hpp, jual } = harga.per_kelompok[k]
-              return (
-                <tr key={k}>
-                  <td className="py-1.5 text-slate-600">{KELOMPOK_LABEL[k]}</td>
-                  <td className="py-1.5 text-right text-slate-500">{rp(hpp)}</td>
-                  <td className="py-1.5 text-right font-medium text-slate-900">
-                    {rp(jual)}
-                    <span className="block text-[10px] text-emerald-700">+{rp(jual - hpp)}</span>
-                  </td>
-                </tr>
-              )
-            })}
-            <tr>
-              <td className="py-1.5 text-slate-600">Overhead kantor</td>
-              <td className="py-1.5 text-right text-slate-500">{rp(harga.overhead)}</td>
-              <td className="py-1.5 text-right text-slate-900">{rp(harga.overhead)}<span className="block text-[10px] text-slate-400">dilebur ke baris, tanpa laba</span></td>
-            </tr>
-            <tr>
-              <td className="py-1.5 text-slate-600">Cadangan risiko</td>
-              <td className="py-1.5 text-right text-slate-500">{rp(harga.cadangan)}</td>
-              <td className="py-1.5 text-right text-slate-900">{rp(harga.cadangan)}<span className="block text-[10px] text-slate-400">dilebur ke baris, tanpa laba</span></td>
-            </tr>
-            {harga.fee_material_klien > 0 && (
-              <tr>
-                <td className="py-1.5 text-slate-600">Fee material klien</td>
-                <td className="py-1.5 text-right text-slate-500">{rp(0)}</td>
-                <td className="py-1.5 text-right text-slate-900">{rp(harga.fee_material_klien)}<span className="block text-[10px] text-emerald-700">+{rp(harga.fee_material_klien)}</span></td>
-              </tr>
-            )}
-          </tbody>
-          <tfoot className="border-t border-slate-300 font-semibold text-slate-900">
-            <tr>
-              <td className="py-1.5">Total</td>
-              <td className="py-1.5 text-right">{rp(harga.total_biaya)}</td>
-              <td className="py-1.5 text-right">{rp(harga.harga_jual)}</td>
-            </tr>
-            {diskonPct > 0 && (
-              <tr className="font-normal text-slate-600">
-                <td className="py-1">Diskon surat {diskonPct}%</td>
-                <td />
-                <td className="py-1 text-right">-{rp(harga.diskon)}</td>
-              </tr>
-            )}
-          </tfoot>
-        </table>
+        <p className="mt-0.5 text-[11px] text-slate-500">
+          Tiap baris = HPP + markup (laba) + bagian overhead {set.overhead_kantor_pct}% &amp; cadangan {set.contingency_pct}% — persis seperti di surat.
+        </p>
+        <div className="mt-2 divide-y divide-slate-100 text-xs">
+          {kel.map((k) => {
+            const { hpp, jual } = harga.per_kelompok[k]
+            const bagianBeban = hpp * beban
+            return (
+              <div key={k} className="py-2">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-700">{KELOMPOK_LABEL[k]}</span>
+                  <span className="font-semibold text-slate-900">{rp(jual + bagianBeban)}</span>
+                </div>
+                <div className="mt-0.5 flex flex-wrap justify-end gap-x-2 text-[10px] text-slate-500">
+                  <span>asal {rp(hpp)}</span>
+                  <span className="text-emerald-700">+ laba {rp(jual - hpp)}</span>
+                  <span>+ OH &amp; cadangan {rp(bagianBeban)}</span>
+                </div>
+              </div>
+            )
+          })}
+          {harga.fee_material_klien > 0 && (
+            <div className="flex justify-between py-2">
+              <span className="text-slate-700">Fee material klien</span>
+              <span className="font-semibold text-slate-900">
+                {rp(harga.fee_material_klien)} <span className="text-[10px] font-normal text-emerald-700">laba</span>
+              </span>
+            </div>
+          )}
+          <div className="flex justify-between border-t border-slate-300 py-2 font-semibold text-slate-900">
+            <span>Harga penawaran</span>
+            <span>{rp(harga.harga_jual)}</span>
+          </div>
+          {diskonPct > 0 && (
+            <div className="flex justify-between py-1 text-slate-600">
+              <span>Diskon surat {diskonPct}%</span>
+              <span>-{rp(harga.diskon)}</span>
+            </div>
+          )}
+        </div>
+        <div className="mt-2 rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600">
+          <div className="flex justify-between"><span>Total biaya (HPP + overhead + cadangan)</span><span>{rp(harga.total_biaya)}</span></div>
+          <div className="flex justify-between font-semibold text-emerald-700"><span>Laba bersih</span><span>{rp(harga.laba)}</span></div>
+        </div>
         <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
           Klien hanya melihat harga satuan &amp; jumlah — markup, overhead, dan cadangan sudah dilebur ke tiap baris.
           Batas aman diskon: harga tidak boleh di bawah {rp(harga.harga_minimum)}.
