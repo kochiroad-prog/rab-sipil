@@ -319,7 +319,7 @@ function AnalisaInternal({
   const warna = harga.status === 'aman' ? 'bg-emerald-500' : harga.status === 'di_bawah_target' ? 'bg-amber-400' : 'bg-red-500'
   const lebar = Math.max(0, Math.min(100, (harga.margin_pct / Math.max(set.target_margin_pct, 1)) * 100))
   return (
-    <aside className="w-full shrink-0 space-y-3 print:hidden xl:sticky xl:top-4 xl:w-80">
+    <aside className="w-full shrink-0 space-y-3 print:hidden xl:sticky xl:top-24 xl:w-80">
       <div className="rounded-[22px] bg-slate-900 p-5 text-white">
         <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/50">
           <Lock size={12} /> Internal — tidak tercetak
