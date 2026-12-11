@@ -1,4 +1,5 @@
 import InputAngka from '@/components/InputAngka'
+import { kopDari } from '@/lib/kop'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -68,7 +69,7 @@ export default async function PurchaseOrderDetailPage({
     nomor: po.po_number,
     tanggal: tanggalPdf(po.po_date),
     status: STATUS_LABEL[po.status] ?? po.status,
-    perusahaan: { nama: namaPerusahaan, alamat: companyProfile?.address, telepon: companyProfile?.phone, email: companyProfile?.email },
+    perusahaan: kopDari(companyProfile),
     kepada: { judul: 'Kepada Supplier', baris: [po.supplier_name || '-'] },
     info: [
       ['Proyek', project.name],

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { kopDari } from '@/lib/kop'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
@@ -28,8 +29,8 @@ export default async function TakeoffPage({ params }: { params: Promise<{ id: st
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  const { data: profil } = await supabase.from('company_profile').select('company_name, address, phone, email').eq('owner_id', user?.id ?? '').maybeSingle()
-  const perusahaan = { nama: profil?.company_name || 'GoStruc', alamat: profil?.address, telepon: profil?.phone, email: profil?.email }
+  const { data: profil } = await supabase.from('company_profile').select('*').eq('owner_id', user?.id ?? '').maybeSingle()
+  const perusahaan = kopDari(profil, 'GoStruc')
 
   type AhspRaw = { id: string; code: string | null; name: string; unit: string; unit_price: number; tkdn_percent: number; ahsp_categories: { name: string } | null }
   const ahspRaw = await fetchAllRows<AhspRaw>((from, to) =>

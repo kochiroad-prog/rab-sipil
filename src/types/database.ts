@@ -405,6 +405,16 @@ export type CompanyProfile = {
   address: string | null
   phone: string | null
   email: string | null
+  logo_url?: string | null
+  website?: string | null
+  npwp?: string | null
+  kota?: string | null
+  penandatangan?: string | null
+  jabatan_penandatangan?: string | null
+  bank_nama?: string | null
+  bank_rekening?: string | null
+  bank_atas_nama?: string | null
+  catatan_kaki?: string | null
   updated_at: string
 }
 

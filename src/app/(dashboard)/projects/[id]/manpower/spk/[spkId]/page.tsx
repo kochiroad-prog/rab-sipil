@@ -1,4 +1,5 @@
 import InputAngka from '@/components/InputAngka'
+import { kopDari } from '@/lib/kop'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -190,12 +191,7 @@ export default async function SpkDetailPage({
     nomor: spk.spk_number,
     tanggal: tanggalPdf(spk.spk_date),
     status: STATUS_LABEL[spk.status] ?? spk.status,
-    perusahaan: {
-      nama: companyProfile?.company_name || 'Nama Perusahaan Anda',
-      alamat: companyProfile?.address,
-      telepon: companyProfile?.phone,
-      email: companyProfile?.email,
-    },
+    perusahaan: kopDari(companyProfile),
     kepada: {
       judul: `Diberikan kepada (${skemaPdf.label})`,
       baris: [spk.worker_name || '-', spk.worker_phone ? `HP ${spk.worker_phone}` : ''].filter(Boolean),

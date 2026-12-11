@@ -272,6 +272,17 @@ function Ringkasan({ hasil, set }: { hasil: HasilHarga; set: PengaturanHarga }) 
                 </div>
               ))}
             </div>
+            <p
+              className={`mt-9 rounded-xl px-3 py-2 text-xs leading-relaxed ${
+                hasil.status === 'di_bawah_batas' ? 'bg-red-500/20 text-red-200' : hasil.status === 'di_bawah_target' ? 'bg-amber-400/10 text-amber-100' : 'bg-emerald-400/10 text-emerald-100'
+              }`}
+            >
+              {hasil.status === 'di_bawah_batas'
+                ? `Surat penawaran TIDAK bisa dicetak / diunduh PDF selama margin di bawah batas ${pctFmt(set.margin_floor_pct, 0)}. Naikkan markup sampai harga jual ≥ ${rpRingkas(hasil.harga_minimum)}.`
+                : hasil.status === 'di_bawah_target'
+                  ? `Penawaran sudah bisa dicetak (di atas batas ${pctFmt(set.margin_floor_pct, 0)}), tapi masih di bawah target ${pctFmt(set.target_margin_pct, 0)}. Ingat: markup dihitung dari HPP, sedangkan overhead & cadangan ikut mengurangi margin — pakai "Isi dari target" untuk mengisi markup yang tepat.`
+                  : `Aman — penawaran siap dicetak.`}
+            </p>
           </div>
         </div>
 

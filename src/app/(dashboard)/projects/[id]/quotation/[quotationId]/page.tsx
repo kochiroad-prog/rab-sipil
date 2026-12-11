@@ -5,7 +5,10 @@ import { createClient } from '@/lib/supabase/server'
 import type { CompanyProfile, Quotation } from '@/types/database'
 import { ShieldAlert } from 'lucide-react'
 import { muatDataHarga } from '@/lib/mesin-harga-data'
-import { hitungHarga, type BarisPenawaran } from '@/lib/mesin-harga'
+import { hitungHarga, KELOMPOK_LABEL, type BarisPenawaran, type KelompokRingkas } from '@/lib/mesin-harga'
+import { kopDari, ttdDari } from '@/lib/kop'
+import KopSurat from '@/components/KopSurat'
+import { Lock } from 'lucide-react'
 import PrintButton from '@/components/PrintButton'
 import UnduhPdf from '@/components/pdf/UnduhPdf'
 import { rupiahPdf, type DokumenPdf, type BarisPdf } from '@/lib/pdf-gostruc'
@@ -69,7 +72,13 @@ export default async function QuotationDetailPage({
   const defaultGreeting = `Dengan hormat,\n\nSehubungan dengan permintaan penawaran untuk pekerjaan "${project.name}", bersama ini kami sampaikan Surat Penawaran Harga sebagai berikut.`
   const defaultClosing = `Demikian penawaran ini kami sampaikan. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.`
 
-  const namaPerusahaan = companyProfile?.company_name || 'Nama Perusahaan Anda'
+  const kop = kopDari(companyProfile)
+  const ttd = ttdDari(companyProfile)
+  const tanggalSurat = `${companyProfile?.kota ? `${companyProfile.kota}, ` : ''}${formatTanggalIndo(quotation.quote_date)}`
+  const kalimatBayar =
+    companyProfile?.bank_rekening
+      ? `Pembayaran dapat ditransfer ke rekening ${[companyProfile.bank_nama, companyProfile.bank_rekening].filter(Boolean).join(' ')}${companyProfile.bank_atas_nama ? ` a.n. ${companyProfile.bank_atas_nama}` : ''}.`
+      : null
   const barisPdf: BarisPdf[] = []
   for (const [section, secItems] of grouped) {
     barisPdf.push({ grup: section })
@@ -87,8 +96,8 @@ export default async function QuotationDetailPage({
   const dokumen: DokumenPdf = {
     jenis: 'Surat Penawaran Harga',
     nomor: quotation.quote_number,
-    tanggal: formatTanggalIndo(quotation.quote_date),
-    perusahaan: { nama: namaPerusahaan, alamat: companyProfile?.address, telepon: companyProfile?.phone, email: companyProfile?.email },
+    tanggal: tanggalSurat,
+    perusahaan: kop,
     kepada: {
       judul: 'Kepada Yth.',
       baris: [quotation.client_name || '(Nama Klien)', quotation.client_address, quotation.client_contact].filter(Boolean) as string[],
@@ -122,8 +131,9 @@ export default async function QuotationDetailPage({
     paragrafAkhir: [
       quotation.closing_notes || defaultClosing,
       ...(quotation.valid_until ? [`Penawaran ini berlaku sampai dengan ${formatTanggalIndo(quotation.valid_until)}.`] : []),
+      ...(kalimatBayar ? [kalimatBayar] : []),
     ],
-    ttd: [{ judul: 'Hormat kami,', nama: namaPerusahaan }],
+    ttd: [ttd],
     namaFile: `Penawaran ${quotation.quote_number || project.name}.pdf`,
   }
 
@@ -135,7 +145,14 @@ export default async function QuotationDetailPage({
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <QuotationStatusSelect quotationId={quotation.id} projectId={id} status={quotation.status} />
-          {!diBawahBatas && (
+          {diBawahBatas ? (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200 px-3.5 py-1.5 text-sm font-semibold text-slate-500"
+              title={`PDF dikunci: margin ${harga.margin_pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% di bawah batas ${dataHarga.set.margin_floor_pct}%`}
+            >
+              <Lock size={14} /> Cetak &amp; PDF dikunci — lihat alasannya di bawah
+            </span>
+          ) : (
             <>
               <PrintButton label="Cetak" />
               <UnduhPdf dokumen={dokumen} />
@@ -148,33 +165,24 @@ export default async function QuotationDetailPage({
         <div className="print:hidden mx-auto flex max-w-3xl items-start gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-800">
           <ShieldAlert size={20} className="mt-0.5 shrink-0" />
           <div>
-            <p className="font-semibold">Penawaran ini menembus batas bawah margin.</p>
+            <p className="font-semibold">PDF & cetak dikunci: penawaran ini menembus batas bawah margin.</p>
             <p className="mt-0.5">
               Margin {harga.margin_pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% di bawah batas{' '}
               {dataHarga.set.margin_floor_pct}%. Kurangi diskon atau kurangi lingkup di{' '}
               <Link href={`/projects/${id}/harga`} className="font-semibold underline">
                 Harga &amp; Margin
               </Link>{' '}
-              sebelum dicetak.
+              — naikkan markup, kurangi diskon surat ini ({quotation.discount_percent || 0}%), atau kurangi lingkup — lalu buka lagi halaman ini; tombol PDF muncul sendiri
+              begitu margin kembali ≥ {dataHarga.set.margin_floor_pct}%. Harga minimum agar boleh dicetak:{' '}
+              <b>{formatRupiah(harga.harga_minimum)}</b>.
             </p>
           </div>
         </div>
       )}
 
-      <div className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-8 text-sm leading-relaxed text-slate-800 print:border-0 print:p-0 print:shadow-none">
-        <div className="flex items-start justify-between border-b border-slate-300 pb-4">
-          <div>
-            <p className="text-lg font-semibold text-slate-900">{companyProfile?.company_name || 'Nama Perusahaan Anda'}</p>
-            {companyProfile?.address && <p className="text-xs text-slate-500">{companyProfile.address}</p>}
-            <p className="text-xs text-slate-500">
-              {[companyProfile?.phone, companyProfile?.email].filter(Boolean).join(' · ')}
-            </p>
-          </div>
-          <div className="text-right text-xs text-slate-500">
-            <p>No: {quotation.quote_number || '-'}</p>
-            <p>{formatTanggalIndo(quotation.quote_date)}</p>
-          </div>
-        </div>
+      <div className="mx-auto flex max-w-[78rem] flex-col items-start gap-5 xl:flex-row print:block">
+      <div className="w-full max-w-3xl flex-1 rounded-xl border border-slate-200 bg-white p-8 text-sm leading-relaxed text-slate-800 print:border-0 print:p-0 print:shadow-none">
+        <KopSurat p={kop} kanan={<>No: {quotation.quote_number || '-'} · {tanggalSurat}</>} />
 
         <div className="mt-4">
           <p className="text-slate-500">Kepada Yth.</p>
@@ -260,15 +268,125 @@ export default async function QuotationDetailPage({
           <p className="mt-2 text-xs text-slate-500">Penawaran ini berlaku sampai dengan {formatTanggalIndo(quotation.valid_until)}.</p>
         )}
 
+        {kalimatBayar && <p className="mt-2 text-xs text-slate-600">{kalimatBayar}</p>}
+
         <div className="mt-12 flex justify-end">
           <div className="text-center text-sm">
-            <p>Hormat kami,</p>
-            <div className="mt-16 border-t border-slate-400 pt-1">
-              ( {companyProfile?.company_name || 'Nama Perusahaan Anda'} )
-            </div>
+            <p>{ttd.judul}</p>
+            <div className="mt-16 border-t border-slate-400 px-6 pt-1 font-medium">{ttd.nama}</div>
+            {ttd.jabatan && <p className="text-xs text-slate-500">{ttd.jabatan}</p>}
           </div>
         </div>
       </div>
+      <AnalisaInternal harga={harga} set={dataHarga.set} diskonPct={Number(quotation.discount_percent) || 0} projectId={id} />
+      </div>
     </div>
+  )
+}
+
+const rp = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
+const pct = (n: number) => `${n.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`
+
+/** Panel di samping surat — HANYA untuk tim, tidak ikut tercetak & tidak masuk PDF. */
+function AnalisaInternal({
+  harga,
+  set,
+  diskonPct,
+  projectId,
+}: {
+  harga: ReturnType<typeof hitungHarga>
+  set: { margin_floor_pct: number; target_margin_pct: number }
+  diskonPct: number
+  projectId: string
+}) {
+  const kel = (Object.keys(harga.per_kelompok) as KelompokRingkas[]).filter((k) => harga.per_kelompok[k].hpp > 0 || harga.per_kelompok[k].jual > 0)
+  const warna = harga.status === 'aman' ? 'bg-emerald-500' : harga.status === 'di_bawah_target' ? 'bg-amber-400' : 'bg-red-500'
+  const lebar = Math.max(0, Math.min(100, (harga.margin_pct / Math.max(set.target_margin_pct, 1)) * 100))
+  return (
+    <aside className="w-full shrink-0 space-y-3 print:hidden xl:sticky xl:top-4 xl:w-80">
+      <div className="rounded-[22px] bg-slate-900 p-5 text-white">
+        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/50">
+          <Lock size={12} /> Internal — tidak tercetak
+        </p>
+        <p className="mt-2 text-xs text-white/60">Laba bersih dari surat ini</p>
+        <p className="text-2xl font-semibold">{rp(harga.laba)}</p>
+        <p className="text-sm text-white/70">
+          margin {pct(harga.margin_pct)} · markup atas biaya {pct(harga.markup_atas_biaya_pct)}
+        </p>
+        <div className="mt-3 h-2 rounded-full bg-white/10">
+          <div className={`h-2 rounded-full ${warna}`} style={{ width: `${lebar}%` }} />
+        </div>
+        <p className="mt-1 flex justify-between text-[11px] text-white/50">
+          <span>batas {set.margin_floor_pct}%</span>
+          <span>target {set.target_margin_pct}%</span>
+        </p>
+      </div>
+
+      <div className="rounded-[22px] bg-white p-5 text-sm shadow-sm">
+        <p className="font-semibold text-slate-900">Dari harga asal ke harga penawaran</p>
+        <table className="mt-2 w-full text-xs">
+          <thead className="text-slate-400">
+            <tr>
+              <th className="py-1 text-left font-medium">Komponen</th>
+              <th className="py-1 text-right font-medium">Harga asal</th>
+              <th className="py-1 text-right font-medium">Di penawaran</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {kel.map((k) => {
+              const { hpp, jual } = harga.per_kelompok[k]
+              return (
+                <tr key={k}>
+                  <td className="py-1.5 text-slate-600">{KELOMPOK_LABEL[k]}</td>
+                  <td className="py-1.5 text-right text-slate-500">{rp(hpp)}</td>
+                  <td className="py-1.5 text-right font-medium text-slate-900">
+                    {rp(jual)}
+                    <span className="block text-[10px] text-emerald-700">+{rp(jual - hpp)}</span>
+                  </td>
+                </tr>
+              )
+            })}
+            <tr>
+              <td className="py-1.5 text-slate-600">Overhead kantor</td>
+              <td className="py-1.5 text-right text-slate-500">{rp(harga.overhead)}</td>
+              <td className="py-1.5 text-right text-slate-900">{rp(harga.overhead)}<span className="block text-[10px] text-slate-400">dilebur ke baris, tanpa laba</span></td>
+            </tr>
+            <tr>
+              <td className="py-1.5 text-slate-600">Cadangan risiko</td>
+              <td className="py-1.5 text-right text-slate-500">{rp(harga.cadangan)}</td>
+              <td className="py-1.5 text-right text-slate-900">{rp(harga.cadangan)}<span className="block text-[10px] text-slate-400">dilebur ke baris, tanpa laba</span></td>
+            </tr>
+            {harga.fee_material_klien > 0 && (
+              <tr>
+                <td className="py-1.5 text-slate-600">Fee material klien</td>
+                <td className="py-1.5 text-right text-slate-500">{rp(0)}</td>
+                <td className="py-1.5 text-right text-slate-900">{rp(harga.fee_material_klien)}<span className="block text-[10px] text-emerald-700">+{rp(harga.fee_material_klien)}</span></td>
+              </tr>
+            )}
+          </tbody>
+          <tfoot className="border-t border-slate-300 font-semibold text-slate-900">
+            <tr>
+              <td className="py-1.5">Total</td>
+              <td className="py-1.5 text-right">{rp(harga.total_biaya)}</td>
+              <td className="py-1.5 text-right">{rp(harga.harga_jual)}</td>
+            </tr>
+            {diskonPct > 0 && (
+              <tr className="font-normal text-slate-600">
+                <td className="py-1">Diskon surat {diskonPct}%</td>
+                <td />
+                <td className="py-1 text-right">-{rp(harga.diskon)}</td>
+              </tr>
+            )}
+          </tfoot>
+        </table>
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+          Klien hanya melihat harga satuan &amp; jumlah — markup, overhead, dan cadangan sudah dilebur ke tiap baris.
+          Batas aman diskon: harga tidak boleh di bawah {rp(harga.harga_minimum)}.
+        </p>
+        <Link href={`/projects/${projectId}/harga`} className="mt-3 inline-block text-xs font-semibold text-orange-600 hover:underline">
+          Ubah markup di Harga &amp; Margin →
+        </Link>
+      </div>
+    </aside>
   )
 }

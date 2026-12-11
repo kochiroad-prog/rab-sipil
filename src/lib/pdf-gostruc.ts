@@ -18,6 +18,12 @@ export type Perusahaan = {
   alamat?: string | null
   telepon?: string | null
   email?: string | null
+  /** Logo perusahaan (kop surat). Kosong = logo GoStruc. */
+  logoUrl?: string | null
+  website?: string | null
+  npwp?: string | null
+  /** Baris kecil di kaki halaman (mis. alamat cabang, rekening). */
+  catatanKaki?: string | null
 }
 
 export type KolomPdf = { judul: string; kanan?: boolean; lebar?: number }
@@ -103,8 +109,12 @@ function kop(doc: JsPDF, d: DokumenPdf, logo: Awaited<ReturnType<typeof muatGamb
 
   let y = 12
   if (logo) {
-    const h = 13
-    const w = (logo.w / logo.h) * h
+    let h = 13
+    let w = (logo.w / logo.h) * h
+    if (w > 60) {
+      w = 60
+      h = (logo.h / logo.w) * w
+    }
     doc.addImage(logo.data, formatGambar(logo.data), M, y, w, h)
   } else {
     doc.setFont('helvetica', 'bold')
@@ -132,6 +142,11 @@ function kop(doc: JsPDF, d: DokumenPdf, logo: Awaited<ReturnType<typeof muatGamb
   const kontak = [d.perusahaan.telepon && `Telp ${d.perusahaan.telepon}`, d.perusahaan.email].filter(Boolean).join('  ·  ')
   if (kontak) {
     doc.text(kontak, W - M, yy, { align: 'right' })
+    yy += 3.6
+  }
+  const lain = [d.perusahaan.website, d.perusahaan.npwp && `NPWP ${d.perusahaan.npwp}`].filter(Boolean).join('  ·  ')
+  if (lain) {
+    doc.text(lain, W - M, yy, { align: 'right' })
     yy += 3.6
   }
   y = Math.max(y + 17, yy + 2)
@@ -243,7 +258,7 @@ export async function buatPdf(d: DokumenPdf) {
   const doc = new jsPDF({ unit: 'mm', format: d.format ?? 'a4', orientation: d.landscape ? 'landscape' : 'portrait' })
   const W = doc.internal.pageSize.getWidth()
   const H = doc.internal.pageSize.getHeight()
-  const logo = await muatGambar('/brand/gostruc-logo-pdf.png')
+  const logo = (d.perusahaan.logoUrl ? await muatGambar(d.perusahaan.logoUrl) : null) ?? (await muatGambar('/brand/gostruc-logo-pdf.png'))
 
   let y = kop(doc, d, logo)
   y = judul(doc, d, y)
@@ -423,6 +438,11 @@ export async function buatPdf(d: DokumenPdf) {
     doc.setFontSize(7.2)
     doc.setTextColor(...ABU)
     doc.text(`${d.perusahaan.nama}  ·  ${d.jenis}${d.nomor ? ` ${d.nomor}` : ''}`, M, H - FOOTER_H + 9)
+    if (d.perusahaan.catatanKaki) {
+      doc.setFontSize(6.5)
+      doc.text((doc.splitTextToSize(d.perusahaan.catatanKaki, W - 2 * M) as string[])[0], M, H - FOOTER_H + 12.5)
+      doc.setFontSize(7.2)
+    }
     const hal = `Halaman ${p} dari ${total}`
     doc.text(hal, W - M, H - FOOTER_H + 9, { align: 'right' })
     doc.setTextColor(...BRAND_700)
