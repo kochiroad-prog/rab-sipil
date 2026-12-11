@@ -7,7 +7,7 @@ import {
   type ExtraInput,
   type PengaturanHarga,
 } from '@/lib/mesin-harga'
-import { rincianMaterialProyek, selisihSpekPerSatuan, type SpekMaterial } from '@/lib/rincian-material'
+import { koreksiPerBaris, rincianMaterialProyek, selisihSpekPerSatuan, type SpekMaterial } from '@/lib/rincian-material'
 
 /** Ambil pengaturan harga dari baris proyek. */
 export function pengaturanDariProyek(p: Project): PengaturanHarga {
@@ -88,7 +88,7 @@ export async function muatDataHarga(supabase: SupabaseClient, projectId: string)
   // Spesifikasi material per proyek (merk/tipe/harga) — dipilih di Harga & Margin › Rincian material.
   const { data: spekRaw } = await supabase
     .from('project_material_specs')
-    .select('kunci, harga, merk, spesifikasi, material_id, supplier_id, catatan')
+    .select('kunci, harga, merk, spesifikasi, material_id, supplier_id, catatan, koreksi_qty, alasan_koreksi, koreksi_oleh, koreksi_at')
     .eq('project_id', projectId)
   const spek: SpekMaterial[] = (spekRaw ?? []).map((s) => ({
     kunci: s.kunci,
@@ -98,6 +98,10 @@ export async function muatDataHarga(supabase: SupabaseClient, projectId: string)
     material_id: s.material_id,
     supplier_id: s.supplier_id,
     catatan: s.catatan,
+    koreksi_qty: Number(s.koreksi_qty) || 0,
+    alasan_koreksi: s.alasan_koreksi,
+    koreksi_oleh: s.koreksi_oleh,
+    koreksi_at: s.koreksi_at,
   }))
   const hargaSpek = new Map(spek.filter((s) => s.harga !== null).map((s) => [s.kunci, s.harga as number]))
 
@@ -108,17 +112,6 @@ export async function muatDataHarga(supabase: SupabaseClient, projectId: string)
     const delta = selisihSpekPerSatuan(unitPrice, hargaAhsp.get(ahspId) ?? 0, komps, hargaSpek)
     return delta === 0 ? dasar : { ...dasar, material: Math.max(0, dasar.material + delta) }
   }
-
-  const baris: BarisRabInput[] = rab.map((r) => ({
-    id: r.id,
-    section: r.section,
-    name: r.name,
-    unit: r.unit,
-    volume: Number(r.volume),
-    unit_price: Number(r.unit_price),
-    material_klien: !!r.material_klien,
-    rincian: r.ahsp_item_id ? rincianBaris(Number(r.unit_price), r.ahsp_item_id) : null,
-  }))
 
   const rincianMaterial = rincianMaterialProyek(
     rab.map((r) => ({
@@ -134,6 +127,26 @@ export async function muatDataHarga(supabase: SupabaseClient, projectId: string)
     komponen,
     spek,
   )
+
+  // Koreksi kebutuhan material (Harga & Margin › Rincian material) → ditambahkan ke porsi
+  // material baris RAB yang memakainya, supaya HPP, penawaran, dan rincian selalu sama.
+  const koreksiBaris = koreksiPerBaris(rincianMaterial)
+  function denganKoreksi<T extends { material: number } | null>(rin: T, rabId: string, volume: number): T {
+    const tambah = koreksiBaris.get(rabId)
+    if (!rin || !tambah || volume <= 0) return rin
+    return { ...rin, material: Math.max(0, rin.material + tambah / volume) }
+  }
+
+  const baris: BarisRabInput[] = rab.map((r) => ({
+    id: r.id,
+    section: r.section,
+    name: r.name,
+    unit: r.unit,
+    volume: Number(r.volume),
+    unit_price: Number(r.unit_price),
+    material_klien: !!r.material_klien,
+    rincian: r.ahsp_item_id ? denganKoreksi(rincianBaris(Number(r.unit_price), r.ahsp_item_id), r.id, Number(r.volume)) : null,
+  }))
 
   const extras: ExtraInput[] = (extrasRaw ?? []).map((e) => ({
     id: e.id,

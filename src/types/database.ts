@@ -23,6 +23,11 @@ export type AhspItem = {
 }
 
 export type Project = {
+  rks_disetujui_at?: string | null
+  rks_disetujui_oleh?: string | null
+  rks_catatan?: string | null
+  rks_sidik?: string | null
+  rks_potret?: unknown
   id: string
   owner_id: string
   name: string

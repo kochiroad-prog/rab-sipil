@@ -6,6 +6,9 @@ import { muatDataHarga } from '@/lib/mesin-harga-data'
 import type { NegotiationNote } from '@/types/database'
 import MesinHargaClient from '@/components/harga/MesinHargaClient'
 import RincianMaterialPanel from '@/components/harga/RincianMaterialPanel'
+import PanelRks, { type LogHarga } from '@/components/harga/PanelRks'
+import { hitungHarga } from '@/lib/mesin-harga'
+import { potretRks, statusRks } from '@/lib/rks'
 
 export const metadata = { title: 'Harga & Margin' }
 
@@ -18,6 +21,21 @@ export default async function HargaPage({ params }: { params: Promise<{ id: stri
   const { data: peralatan } = await supabase.from('equipment').select('id, name, tarif_sewa_harian, condition').order('name')
 
   const { data: suppliers } = await supabase.from('suppliers').select('id, name').order('name')
+
+  const hpp = hitungHarga(data.baris, data.extras, data.set).hpp_langsung
+  const rks = statusRks(data.project, potretRks(hpp, data.baris.length, data.rincianMaterial))
+  const { data: log } = await supabase
+    .from('project_harga_log')
+    .select('id, dibuat_at, oleh, jenis, uraian, alasan')
+    .eq('project_id', id)
+    .order('dibuat_at', { ascending: false })
+    .limit(60)
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const { data: profil } = await supabase.from('company_profile').select('penandatangan').eq('owner_id', user?.id ?? '').maybeSingle()
+  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>
+  const namaAwal = String(profil?.penandatangan || meta.full_name || meta.name || '')
 
   const { data: notes } = await supabase
     .from('negotiation_notes')
@@ -41,6 +59,8 @@ export default async function HargaPage({ params }: { params: Promise<{ id: stri
           sendiri. Angka di sini sama persis dengan yang tercetak di surat penawaran.
         </p>
       </div>
+
+      <PanelRks projectId={id} rks={rks} log={(log ?? []) as LogHarga[]} namaAwal={namaAwal} />
 
       <MesinHargaClient
         projectId={id}

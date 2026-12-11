@@ -28,6 +28,11 @@ export type SpekMaterial = {
   material_id: string | null
   supplier_id: string | null
   catatan: string | null
+  /** Koreksi kebutuhan (± dalam satuan material) dari penilaian estimator/PM. */
+  koreksi_qty?: number
+  alasan_koreksi?: string | null
+  koreksi_oleh?: string | null
+  koreksi_at?: string | null
 }
 
 const num = (n: unknown) => {
@@ -98,6 +103,10 @@ export type BarisRincianMaterial = {
   biaya_pakai: number
   /** Bagian yang dibeli klien sendiri (keluar dari HPP). */
   biaya_klien: number
+  /** Kebutuhan hitungan AHSP sebelum koreksi. */
+  qty_ahsp: number
+  /** Koreksi ± yang sudah termasuk di `qty` & `biaya_pakai`. */
+  koreksi: number
   spek: SpekMaterial | null
   sumber: SumberMaterial[]
 }
@@ -136,6 +145,8 @@ export function rincianMaterialProyek(
           biaya_ahsp: 0,
           biaya_pakai: 0,
           biaya_klien: 0,
+          qty_ahsp: 0,
+          koreksi: 0,
           spek: s,
           sumber: [],
           _bobot: 0,
@@ -160,12 +171,36 @@ export function rincianMaterialProyek(
   }
 
   return [...hasil.values()]
-    .map(({ _bobot, ...r }) => ({
-      ...r,
-      harga_ahsp: r.qty > 0 ? _bobot / r.qty : 0,
-      harga_pakai: r.spek?.harga ?? (r.qty > 0 ? _bobot / r.qty : 0),
-    }))
+    .map(({ _bobot, ...r }) => {
+      const hargaAhsp = r.qty > 0 ? _bobot / r.qty : 0
+      const out = { ...r, qty_ahsp: r.qty, harga_ahsp: hargaAhsp, harga_pakai: r.spek?.harga ?? hargaAhsp }
+      // Koreksi kebutuhan: dibiayai dengan harga efektif material ini (termasuk skala baris).
+      const k = Math.max(-r.qty, num(r.spek?.koreksi_qty))
+      if (k !== 0 && r.qty > 0) {
+        const efektif = r.biaya_pakai / r.qty
+        out.koreksi = k
+        out.qty = r.qty + k
+        out.biaya_pakai = r.biaya_pakai + k * efektif
+        if (r.biaya_klien > 0) out.biaya_klien = r.biaya_klien * (out.qty / r.qty)
+      }
+      return out
+    })
     .sort((a, b) => b.biaya_pakai - a.biaya_pakai)
+}
+
+/**
+ * Tambahan biaya koreksi per baris RAB (Rp, bukan per satuan): koreksi satu material
+ * dibagi ke baris-baris yang memakainya menurut porsi kebutuhannya. Dengan begitu
+ * harga penawaran per baris ikut naik/turun dan jumlahnya tetap sama dengan HPP.
+ */
+export function koreksiPerBaris(rincian: BarisRincianMaterial[]): Map<string, number> {
+  const per = new Map<string, number>()
+  for (const r of rincian) {
+    if (!r.koreksi || r.qty_ahsp <= 0) continue
+    const tambahan = r.biaya_pakai - (r.biaya_pakai / r.qty) * r.qty_ahsp
+    for (const s of r.sumber) per.set(s.rab_id, (per.get(s.rab_id) ?? 0) + (tambahan * s.qty) / r.qty_ahsp)
+  }
+  return per
 }
 
 /**

@@ -160,7 +160,9 @@ function toPurchaseRow(
 export function aggregateMaterials(
   rabItems: RabItem[],
   componentsByAhspItem: Map<string, AhspComponent[]>,
-  materials: Material[]
+  materials: Material[],
+  /** Koreksi kebutuhan per kunci material (Harga & Margin) — ± dalam satuan AHSP. */
+  koreksi?: Map<string, number>,
 ): PurchaseRow[] {
   // key material_id (kalau ada) atau nama-ternormalisasi -> total qty basis biaya + unit
   const totals = new Map<string, { name: string; unit: string; material_id: string | null; qty: number }>()
@@ -178,6 +180,11 @@ export function aggregateMaterials(
         totals.set(key, { name: c.name, unit: c.unit, material_id: c.material_id, qty })
       }
     }
+  }
+
+  for (const [kunci, k] of koreksi ?? []) {
+    const t = totals.get(kunci)
+    if (t && k) t.qty = Math.max(0, t.qty + k)
   }
 
   const materialsById = new Map(materials.map((m) => [m.id, m]))

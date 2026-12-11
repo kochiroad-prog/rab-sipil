@@ -51,11 +51,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const { data: spekRaw } = await supabase
     .from('project_material_specs')
-    .select('kunci, harga, merk, spesifikasi, material_id, supplier_id, catatan')
+    .select('kunci, harga, merk, spesifikasi, material_id, supplier_id, catatan, koreksi_qty')
     .eq('project_id', id)
-  const spek = (spekRaw ?? []).map((s) => ({ ...s, harga: s.harga === null ? null : Number(s.harga) }))
+  const spek = (spekRaw ?? []).map((s) => ({ ...s, harga: s.harga === null ? null : Number(s.harga), koreksi_qty: Number(s.koreksi_qty) || 0 }))
+  const koreksi = new Map(spek.filter((s) => s.koreksi_qty).map((s) => [s.kunci, s.koreksi_qty]))
   const rows = terapkanSpekKeBelanja(
-    aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien && !r.material_pemborong), componentsByAhspItem, materials),
+    aggregateMaterials((rabItems ?? []).filter((r) => !r.material_klien && !r.material_pemborong), componentsByAhspItem, materials, koreksi),
     spek,
   )
 

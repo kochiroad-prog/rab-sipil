@@ -28,3 +28,12 @@
   dan DIHAPUS bila ukurannya/lembarnya dihapus atau tautan AHSP-nya dilepas. Dipanggil di
   `hapusMark`, `hapusLembar`, `simpanMark` (lewat `after()`), dan awal `kirimKeRab`.
   Baris BARU tetap hanya lewat tombol "Kirim ke RAB".
+
+## Koreksi kebutuhan material & RKS (11 Des 2026)
+- Koreksi ± per material di `project_material_specs.koreksi_qty` (+ alasan wajib). Satu jalur hitung:
+  `rincianMaterialProyek()` → `koreksiPerBaris()` membagi biaya koreksi ke baris RAB pemakainya
+  (porsi qty) di `muatDataHarga`, jadi HPP, penawaran, dan rincian selalu sama; Purchasing
+  menerima `koreksi` di `aggregateMaterials()`.
+- RKS: PM menyetujui di Harga & Margin; `projects.rks_potret` memotret HPP langsung + qty/harga tiap
+  material + jumlah baris RAB (BUKAN markup). `statusRks()` membandingkan → 'berubah' bila beda.
+  PDF/cetak penawaran dikunci selama RKS belum 'disetujui'. Semua perubahan tercatat di `project_harga_log`.

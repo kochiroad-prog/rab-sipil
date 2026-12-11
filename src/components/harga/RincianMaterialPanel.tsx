@@ -50,7 +50,7 @@ export default function RincianMaterialPanel({
   return (
     <Panel
       title="Rincian material & spesifikasi"
-      subtitle="Angka Material di atas = komponen material AHSP tiap baris RAB × volume. Klik sebuah material untuk melihat baris RAB asalnya, lalu tetapkan merk, tipe, dan harga yang dipakai proyek ini — harga itu langsung masuk HPP, penawaran, dan Purchasing."
+      subtitle="Angka Material di atas = komponen material AHSP tiap baris RAB × volume. Klik sebuah material untuk melihat baris RAB asalnya, lalu tetapkan merk, tipe, harga, atau koreksi jumlah kebutuhannya — semuanya langsung masuk HPP, penawaran, dan Purchasing, dan tercatat untuk cek RKS oleh PM."
       aksi={
         <div className="text-right text-xs text-slate-500">
           <div>
@@ -124,7 +124,15 @@ export default function RincianMaterialPanel({
                           </div>
                         </td>
                         <td className="px-3 py-2.5 text-right text-slate-700">
-                          {angka(r.qty)} <span className="text-xs text-slate-400">{r.satuan}</span>
+                          <span className={r.koreksi ? 'font-semibold text-slate-900' : ''}>{angka(r.qty)}</span> <span className="text-xs text-slate-400">{r.satuan}</span>
+                          {r.koreksi !== 0 && (
+                            <div
+                              className={`text-[10px] font-semibold ${r.koreksi > 0 ? 'text-amber-700' : 'text-emerald-700'}`}
+                              title={r.spek?.alasan_koreksi ?? ''}
+                            >
+                              AHSP {angka(r.qty_ahsp)} {r.koreksi > 0 ? '+' : '−'} {angka(Math.abs(r.koreksi))} koreksi
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 text-right text-slate-500">{rp(r.harga_ahsp)}</td>
                         <td className={`px-3 py-2.5 text-right ${beda ? 'font-semibold text-amber-700' : 'text-slate-700'}`}>{rp(r.harga_pakai)}</td>
@@ -140,7 +148,7 @@ export default function RincianMaterialPanel({
                             }}
                             className="rounded-full border border-slate-900/10 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                           >
-                            {r.spek ? 'Ubah' : 'Atur merk'}
+                            {r.spek ? 'Ubah' : 'Atur merk / koreksi'}
                           </button>
                         </td>
                       </tr>
@@ -171,6 +179,14 @@ export default function RincianMaterialPanel({
                                 ))}
                               </tbody>
                             </table>
+                            {r.koreksi !== 0 && (
+                              <p className="ml-6 mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+                                Koreksi {r.koreksi > 0 ? '+' : '−'}
+                                {angka(Math.abs(r.koreksi))} {r.satuan}
+                                {r.spek?.alasan_koreksi && <> — “{r.spek.alasan_koreksi}”</>}
+                                {r.spek?.koreksi_oleh && <span className="text-amber-700"> · {r.spek.koreksi_oleh}</span>}
+                              </p>
+                            )}
                             {r.spek?.catatan && <p className="ml-6 mt-2 text-xs text-slate-500">Catatan: {r.spek.catatan}</p>}
                           </td>
                         </tr>
@@ -217,7 +233,11 @@ function ModalSpek({
     harga: baris.spek?.harga !== null && baris.spek?.harga !== undefined ? String(baris.spek.harga) : '',
     supplier_id: baris.spek?.supplier_id ?? '',
     catatan: baris.spek?.catatan ?? '',
+    koreksi: baris.koreksi ? String(baris.koreksi) : '',
+    alasan: baris.spek?.alasan_koreksi ?? '',
   })
+  const koreksiAngka = Number(f.koreksi.replace(',', '.')) || 0
+  const qtyAkhir = Math.max(0, baris.qty_ahsp + koreksiAngka)
   const [cari, setCari] = useState(baris.nama.split(/\s+/).slice(0, 2).join(' '))
   const [hasilCari, setHasilCari] = useState<MaterialPilihan[] | null>(null)
   const [mencari, startCari] = useTransition()
@@ -243,7 +263,7 @@ function ModalSpek({
   }
 
   const hargaBaru = f.harga === '' ? baris.harga_ahsp : Number(f.harga)
-  const biayaBaru = baris.qty > 0 ? (baris.biaya_ahsp / Math.max(baris.harga_ahsp, 1e-9)) * hargaBaru : 0
+  const biayaBaru = baris.qty_ahsp > 0 ? (baris.biaya_ahsp / Math.max(baris.harga_ahsp, 1e-9)) * hargaBaru * (qtyAkhir / baris.qty_ahsp) : 0
 
   const simpan = () =>
     start(async () => {
@@ -257,6 +277,8 @@ function ModalSpek({
         harga: f.harga === '' ? null : Number(f.harga),
         supplier_id: f.supplier_id || null,
         catatan: f.catatan,
+        koreksi_qty: koreksiAngka,
+        alasan_koreksi: f.alasan,
       })
       if (!r.ok) return setErr(r.error)
       router.refresh()
@@ -279,12 +301,46 @@ function ModalSpek({
             <p className="text-xs text-slate-400">Spesifikasi material proyek</p>
             <h3 className="text-lg font-semibold text-slate-900">{baris.nama}</h3>
             <p className="text-xs text-slate-500">
-              Kebutuhan {angka(baris.qty)} {baris.satuan} · harga AHSP {rp(baris.harga_ahsp)}/{baris.satuan}
+              Kebutuhan hitungan AHSP {angka(baris.qty_ahsp)} {baris.satuan} · harga AHSP {rp(baris.harga_ahsp)}/{baris.satuan}
             </p>
           </div>
           <button onClick={onTutup} aria-label="Tutup" className="rounded-full p-1.5 hover:bg-slate-100">
             <X size={18} />
           </button>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
+          <p className="text-xs font-semibold text-amber-900">Koreksi kebutuhan</p>
+          <p className="mt-0.5 text-[11px] text-amber-800">
+            Kalau menurut penilaian estimator kebutuhannya kurang/lebih dari hitungan AHSP, isi selisihnya (+ tambah, − kurangi). Koreksi masuk HPP,
+            penawaran, dan daftar belanja Purchasing, dan tercatat untuk dicek PM di RKS.
+          </p>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[10rem_1fr]">
+            <label className="block">
+              <span className="text-[11px] font-medium text-slate-600">± {baris.satuan}</span>
+              <input
+                value={f.koreksi}
+                onChange={(e) => setF({ ...f, koreksi: e.target.value.replace(/[^0-9.,-]/g, '') })}
+                placeholder="mis. 2 atau -1,5"
+                inputMode="decimal"
+                className={`${inputDasar} mt-1`}
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] font-medium text-slate-600">Alasan (wajib bila diubah)</span>
+              <input
+                value={f.alasan}
+                onChange={(e) => setF({ ...f, alasan: e.target.value })}
+                placeholder="mis. thinner kurang untuk 3 lapis + cuci alat"
+                className={`${inputDasar} mt-1`}
+              />
+            </label>
+          </div>
+          {koreksiAngka !== 0 && (
+            <p className="mt-2 text-xs text-amber-900">
+              Kebutuhan dipakai: {angka(baris.qty_ahsp)} {koreksiAngka > 0 ? '+' : '−'} {angka(Math.abs(koreksiAngka))} = <b>{angka(qtyAkhir)} {baris.satuan}</b>
+            </p>
+          )}
         </div>
 
         <div className="mt-4 rounded-2xl bg-slate-50 p-3">
@@ -379,7 +435,7 @@ function ModalSpek({
         </div>
 
         <div className="mt-4 rounded-2xl bg-slate-900/[0.04] p-3 text-xs text-slate-600">
-          Biaya material ini: <b>{rp(baris.biaya_ahsp)}</b> (harga AHSP) → <b className="text-slate-900">{rp(biayaBaru)}</b>
+          Biaya material ini: <b>{rp(baris.biaya_ahsp)}</b> (hitungan AHSP) → <b className="text-slate-900">{rp(biayaBaru)}</b>
           {Math.abs(biayaBaru - baris.biaya_ahsp) > 1 && (
             <span className={biayaBaru > baris.biaya_ahsp ? ' text-amber-700' : ' text-emerald-700'}>
               {' '}

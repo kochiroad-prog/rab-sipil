@@ -8,6 +8,7 @@ import { muatDataHarga } from '@/lib/mesin-harga-data'
 import { hitungHarga, KELOMPOK_LABEL, type BarisPenawaran, type KelompokRingkas } from '@/lib/mesin-harga'
 import { kopDari, ttdDari } from '@/lib/kop'
 import KopSurat from '@/components/KopSurat'
+import { potretRks, statusRks } from '@/lib/rks'
 import { Lock } from 'lucide-react'
 import PrintButton from '@/components/PrintButton'
 import UnduhPdf from '@/components/pdf/UnduhPdf'
@@ -68,6 +69,9 @@ export default async function QuotationDetailPage({
   const ppn = harga.ppn
   const total = harga.total_dengan_ppn
   const diBawahBatas = harga.status === 'di_bawah_batas'
+  const rks = statusRks(project, potretRks(harga.hpp_langsung, dataHarga.baris.length, dataHarga.rincianMaterial))
+  const rksBelum = rks.status !== 'disetujui'
+  const dikunci = diBawahBatas || rksBelum
 
   const defaultGreeting = `Dengan hormat,\n\nSehubungan dengan permintaan penawaran untuk pekerjaan "${project.name}", bersama ini kami sampaikan Surat Penawaran Harga sebagai berikut.`
   const defaultClosing = `Demikian penawaran ini kami sampaikan. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.`
@@ -158,10 +162,10 @@ export default async function QuotationDetailPage({
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <QuotationStatusSelect quotationId={quotation.id} projectId={id} status={quotation.status} />
-          {diBawahBatas ? (
+          {dikunci ? (
             <span
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200 px-3.5 py-1.5 text-sm font-semibold text-slate-500"
-              title={`PDF dikunci: margin ${harga.margin_pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% di bawah batas ${dataHarga.set.margin_floor_pct}%`}
+              title={rksBelum ? 'PDF dikunci: RKS belum disetujui PM' : `PDF dikunci: margin ${harga.margin_pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% di bawah batas ${dataHarga.set.margin_floor_pct}%`}
             >
               <Lock size={14} /> Cetak &amp; PDF dikunci — lihat alasannya di bawah
             </span>
@@ -173,6 +177,31 @@ export default async function QuotationDetailPage({
           )}
         </div>
       </div>
+
+      {rksBelum && (
+        <div className="print:hidden mx-auto flex max-w-3xl items-start gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
+          <ShieldAlert size={20} className="mt-0.5 shrink-0" />
+          <div>
+            <p className="font-semibold">
+              PDF &amp; cetak dikunci: {rks.status === 'berubah' ? 'kebutuhan berubah sejak RKS disetujui' : 'RKS belum dicek & disetujui PM'}.
+            </p>
+            {rks.status === 'berubah' && (
+              <ul className="mt-1 list-disc pl-5 text-xs">
+                {rks.perubahan.slice(0, 6).map((p, i) => (
+                  <li key={i}>{p.teks}</li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-1">
+              PM mengecek ulang seluruh kebutuhan material &amp; harga di{' '}
+              <Link href={`/projects/${id}/harga`} className="font-semibold underline">
+                Harga &amp; Margin › RKS
+              </Link>
+              , lalu menekan “Setujui”. Tombol PDF muncul sendiri sesudahnya.
+            </p>
+          </div>
+        </div>
+      )}
 
       {diBawahBatas && (
         <div className="print:hidden mx-auto flex max-w-3xl items-start gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-800">

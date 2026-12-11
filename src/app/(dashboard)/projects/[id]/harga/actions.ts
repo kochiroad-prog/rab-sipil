@@ -2,7 +2,9 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { KATEGORI_EXTRA, VARIABEL_RISIKO, type KategoriExtra } from '@/lib/mesin-harga'
+import { KATEGORI_EXTRA, VARIABEL_RISIKO, hitungHarga, type KategoriExtra } from '@/lib/mesin-harga'
+import { muatDataHarga } from '@/lib/mesin-harga-data'
+import { potretRks } from '@/lib/rks'
 
 type Hasil = { ok: true } | { ok: false, error: string }
 
@@ -182,7 +184,26 @@ export type IsiSpekMaterial = {
   harga: number | null
   supplier_id: string | null
   catatan: string | null
+  /** ± kebutuhan dari hitungan AHSP, dalam satuan material. */
+  koreksi_qty?: number | null
+  alasan_koreksi?: string | null
 }
+
+type Klien = Awaited<ReturnType<typeof createClient>>
+
+async function namaPengguna(supabase: Klien) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>
+  return String(meta.full_name || meta.name || user?.email || 'pengguna')
+}
+
+async function catatLog(supabase: Klien, projectId: string, jenis: string, uraian: string, alasan?: string | null) {
+  await supabase.from('project_harga_log').insert({ project_id: projectId, oleh: await namaPengguna(supabase), jenis, uraian, alasan: alasan || null })
+}
+
+const angkaId = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 2 })
 
 const teks = (v: unknown) => {
   const s = String(v ?? '').trim()
@@ -198,8 +219,25 @@ export async function simpanSpekMaterial(projectId: string, isi: IsiSpekMaterial
     if (!Number.isFinite(h) || h < 0) return { ok: false, error: 'Harga tidak valid' }
     harga = Math.round(h * 100) / 100
   }
+  const koreksi = Number(isi.koreksi_qty) || 0
+  if (!Number.isFinite(koreksi)) return { ok: false, error: 'Koreksi kebutuhan tidak valid' }
+  const { data: lama } = await supabase
+    .from('project_material_specs')
+    .select('harga, merk, spesifikasi, koreksi_qty, alasan_koreksi, koreksi_oleh, koreksi_at')
+    .eq('project_id', projectId)
+    .eq('kunci', isi.kunci)
+    .maybeSingle()
+  const koreksiLama = Number(lama?.koreksi_qty) || 0
+  const koreksiBerubah = Math.abs(koreksiLama - koreksi) > 1e-9
+  if (koreksiBerubah && !teks(isi.alasan_koreksi)) return { ok: false, error: 'Tulis alasan koreksi kebutuhan — dibaca PM saat cek RKS.' }
+  const oleh = await namaPengguna(supabase)
+
   const { error } = await supabase.from('project_material_specs').upsert(
     {
+      koreksi_qty: koreksi,
+      alasan_koreksi: koreksi ? teks(isi.alasan_koreksi) ?? lama?.alasan_koreksi ?? null : null,
+      koreksi_oleh: koreksiBerubah ? oleh : (lama?.koreksi_oleh ?? null),
+      koreksi_at: koreksiBerubah ? new Date().toISOString() : (lama?.koreksi_at ?? null),
       project_id: projectId,
       kunci: isi.kunci,
       nama_komponen: isi.nama_komponen,
@@ -215,15 +253,68 @@ export async function simpanSpekMaterial(projectId: string, isi: IsiSpekMaterial
     { onConflict: 'project_id,kunci' },
   )
   if (error) return { ok: false, error: error.message }
+  const sat = isi.satuan ?? ''
+  if (koreksiBerubah)
+    await catatLog(
+      supabase,
+      projectId,
+      'koreksi',
+      `Koreksi kebutuhan ${isi.nama_komponen}: ${koreksiLama >= 0 ? '+' : ''}${angkaId(koreksiLama)} → ${koreksi >= 0 ? '+' : ''}${angkaId(koreksi)} ${sat}`,
+      teks(isi.alasan_koreksi),
+    )
+  const hargaLama = lama?.harga === null || lama?.harga === undefined ? null : Number(lama.harga)
+  if (hargaLama !== harga)
+    await catatLog(supabase, projectId, 'harga', `Harga ${isi.nama_komponen}: ${hargaLama === null ? 'harga AHSP' : `Rp ${angkaId(hargaLama)}`} → ${harga === null ? 'harga AHSP' : `Rp ${angkaId(harga)}`} per ${sat}`)
+  if ((lama?.merk ?? null) !== teks(isi.merk) || (lama?.spesifikasi ?? null) !== teks(isi.spesifikasi))
+    await catatLog(supabase, projectId, 'spek', `Spesifikasi ${isi.nama_komponen}: ${[teks(isi.merk), teks(isi.spesifikasi)].filter(Boolean).join(' · ') || '(dikosongkan)'}`)
   segarkan(projectId)
   revalidatePath(`/projects/${projectId}/purchasing`)
   return { ok: true }
 }
 
+/** PM menyatakan seluruh kebutuhan & biaya sudah dicek (RKS). Memotret keadaan saat ini. */
+export async function setujuiRks(projectId: string, f: { oleh: string; catatan: string }): Promise<Hasil> {
+  const supabase = await createClient()
+  const oleh = teks(f.oleh)
+  if (!oleh) return { ok: false, error: 'Tulis nama PM yang memeriksa.' }
+  const data = await muatDataHarga(supabase, projectId)
+  if (!data) return { ok: false, error: 'Proyek tidak ditemukan' }
+  const h = hitungHarga(data.baris, data.extras, data.set)
+  const potret = potretRks(h.hpp_langsung, data.baris.length, data.rincianMaterial)
+  const { error } = await supabase
+    .from('projects')
+    .update({ rks_disetujui_at: new Date().toISOString(), rks_disetujui_oleh: oleh, rks_catatan: teks(f.catatan), rks_potret: potret })
+    .eq('id', projectId)
+  if (error) return { ok: false, error: error.message }
+  await catatLog(supabase, projectId, 'rks', `RKS disetujui oleh ${oleh} — HPP langsung Rp ${angkaId(Math.round(h.hpp_langsung))}, ${data.rincianMaterial.length} material`, teks(f.catatan))
+  segarkan(projectId)
+  return { ok: true }
+}
+
+export async function batalkanRks(projectId: string, alasan: string): Promise<Hasil> {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('projects')
+    .update({ rks_disetujui_at: null, rks_disetujui_oleh: null, rks_catatan: null, rks_potret: null })
+    .eq('id', projectId)
+  if (error) return { ok: false, error: error.message }
+  await catatLog(supabase, projectId, 'rks', 'Persetujuan RKS dibatalkan', teks(alasan))
+  segarkan(projectId)
+  return { ok: true }
+}
+
 export async function hapusSpekMaterial(projectId: string, kunci: string): Promise<Hasil> {
   const supabase = await createClient()
+  const { data: lama } = await supabase.from('project_material_specs').select('nama_komponen, satuan, koreksi_qty').eq('project_id', projectId).eq('kunci', kunci).maybeSingle()
   const { error } = await supabase.from('project_material_specs').delete().eq('project_id', projectId).eq('kunci', kunci)
   if (error) return { ok: false, error: error.message }
+  if (lama)
+    await catatLog(
+      supabase,
+      projectId,
+      Number(lama.koreksi_qty) ? 'koreksi' : 'spek',
+      `Spesifikasi ${lama.nama_komponen} dihapus${Number(lama.koreksi_qty) ? ` (koreksi ${angkaId(Number(lama.koreksi_qty))} ${lama.satuan ?? ''} ikut dibatalkan)` : ''}`,
+    )
   segarkan(projectId)
   revalidatePath(`/projects/${projectId}/purchasing`)
   return { ok: true }

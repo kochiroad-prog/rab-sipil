@@ -11,7 +11,7 @@ export default async function ProyekLayout({ children, params }: { children: Rea
   const supabase = await createClient()
   const hitung = (tabel: string) => supabase.from(tabel).select('id', { count: 'exact', head: true }).eq('project_id', id)
   const [{ data: project }, takeoff, borongan, rab, rabTertaut, penawaran, spk, po, laporan] = await Promise.all([
-    supabase.from('projects').select('id, name, status').eq('id', id).maybeSingle(),
+    supabase.from('projects').select('id, name, status, rks_disetujui_at').eq('id', id).maybeSingle(),
     hitung('takeoff_marks'),
     hitung('borongan_sheets'),
     hitung('rab_items'),
@@ -49,8 +49,8 @@ export default async function ProyekLayout({ children, params }: { children: Rea
       judul: 'Harga & margin',
       href: `${b}/harga`,
       cocok: ['/harga'],
-      status: !nRab ? 'belum' : n(penawaran) ? 'selesai' : 'siap',
-      ket: 'markup, merk material, cek margin',
+      status: !nRab ? 'belum' : project.rks_disetujui_at ? 'selesai' : 'perlu',
+      ket: !nRab ? 'markup, merk material, cek margin' : project.rks_disetujui_at ? 'RKS disetujui PM' : 'koreksi kebutuhan → RKS oleh PM',
     },
     {
       kunci: 'penawaran',
