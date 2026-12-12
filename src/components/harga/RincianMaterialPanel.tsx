@@ -13,6 +13,9 @@ import {
 } from '@/app/(dashboard)/projects/[id]/harga/actions'
 import { Panel, inputDasar, rp, tombolGelap, tombolTerang } from './ui'
 import { KATEGORI_MATERIAL } from '@/lib/material-konstanta'
+import UnduhPdf from '@/components/pdf/UnduhPdf'
+import type { Perusahaan } from '@/lib/pdf-gostruc'
+import { dokumenPermohonanHarga } from '@/lib/pdf-permohonan-harga'
 
 const angka = (n: number, d = 2) => n.toLocaleString('id-ID', { maximumFractionDigits: d })
 
@@ -20,11 +23,18 @@ export default function RincianMaterialPanel({
   projectId,
   rincian,
   suppliers,
+  kop,
+  proyek,
+  pemohon,
 }: {
   projectId: string
   rincian: BarisRincianMaterial[]
   suppliers: { id: string; name: string }[]
+  kop: Perusahaan
+  proyek: { nama: string; lokasi: string | null }
+  pemohon: { nama: string; kontak: string | null }
 }) {
+  const [denganQty, setDenganQty] = useState(true)
   const [q, setQ] = useState('')
   const [hanyaBelum, setHanyaBelum] = useState(false)
   const [buka, setBuka] = useState<string | null>(null)
@@ -79,6 +89,23 @@ export default function RincianMaterialPanel({
               <input type="checkbox" checked={hanyaBelum} onChange={(e) => setHanyaBelum(e.target.checked)} />
               Hanya yang belum berspesifikasi
             </label>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-slate-600" title="Cantumkan jumlah kebutuhan supaya toko bisa memberi harga grosir">
+                <input type="checkbox" checked={denganQty} onChange={(e) => setDenganQty(e.target.checked)} />
+                Cantumkan jumlah
+              </label>
+              <UnduhPdf
+                label={`PDF permohonan harga (${tampil.length})`}
+                disabled={!tampil.length}
+                dokumen={dokumenPermohonanHarga({
+                  kop,
+                  proyek,
+                  pemohon,
+                  denganQty,
+                  baris: tampil.map((r) => ({ nama: r.nama, satuan: r.satuan, qty: r.qty, merk: r.spek?.merk ?? null, spesifikasi: r.spek?.spesifikasi ?? null })),
+                })}
+              />
+            </div>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-slate-900/10 bg-white/80">

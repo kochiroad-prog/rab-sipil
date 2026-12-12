@@ -8,6 +8,7 @@ import MesinHargaClient from '@/components/harga/MesinHargaClient'
 import RincianMaterialPanel from '@/components/harga/RincianMaterialPanel'
 import PanelRks, { type LogHarga } from '@/components/harga/PanelRks'
 import { hitungHarga } from '@/lib/mesin-harga'
+import { kopDari } from '@/lib/kop'
 import { potretRks, statusRks } from '@/lib/rks'
 
 export const metadata = { title: 'Harga & Margin' }
@@ -33,7 +34,7 @@ export default async function HargaPage({ params }: { params: Promise<{ id: stri
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  const { data: profil } = await supabase.from('company_profile').select('penandatangan').eq('owner_id', user?.id ?? '').maybeSingle()
+  const { data: profil } = await supabase.from('company_profile').select('*').eq('owner_id', user?.id ?? '').maybeSingle()
   const meta = (user?.user_metadata ?? {}) as Record<string, unknown>
   const namaAwal = String(profil?.penandatangan || meta.full_name || meta.name || '')
 
@@ -70,7 +71,7 @@ export default async function HargaPage({ params }: { params: Promise<{ id: stri
         pengaturan={data.set}
         risiko={data.project.risiko ?? {}}
         notes={notes ?? []}
-        rincianMaterial={<RincianMaterialPanel projectId={id} rincian={data.rincianMaterial} suppliers={suppliers ?? []} />}
+        rincianMaterial={<RincianMaterialPanel projectId={id} rincian={data.rincianMaterial} suppliers={suppliers ?? []} kop={kopDari(profil)} proyek={{ nama: data.project.name, lokasi: data.project.location }} pemohon={{ nama: namaAwal, kontak: profil?.phone ?? null }} />}
         peralatan={(peralatan ?? []).map((e) => ({ id: e.id, name: e.name, tarif: Number(e.tarif_sewa_harian ?? 0), kondisi: e.condition }))}
       />
     </div>
