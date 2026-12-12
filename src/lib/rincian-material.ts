@@ -224,3 +224,27 @@ export function terapkanSpekKeBelanja<
     return out
   })
 }
+
+/**
+ * Teks merk untuk surat penawaran, per baris RAB: "Merk: Roman (setara)".
+ * Sumbernya merk yang diisi di Harga & Margin › Rincian material (project_material_specs.merk),
+ * dibawa ke setiap baris RAB yang memakai material itu. Satu material → hanya merknya;
+ * lebih dari satu → disebut materialnya supaya klien tahu merk mana untuk apa.
+ */
+export function merkPerBarisRab(rincian: BarisRincianMaterial[]): Map<string, string> {
+  const per = new Map<string, { nama: string; merk: string }[]>()
+  for (const r of rincian) {
+    const merk = r.spek?.merk?.trim()
+    if (!merk) continue
+    for (const s of r.sumber) {
+      const daftar = per.get(s.rab_id) ?? []
+      if (!daftar.some((d) => d.merk.toLowerCase() === merk.toLowerCase() && d.nama === r.nama)) daftar.push({ nama: r.nama, merk })
+      per.set(s.rab_id, daftar)
+    }
+  }
+  const out = new Map<string, string>()
+  for (const [id, d] of per) {
+    out.set(id, d.length === 1 ? `Merk: ${d[0].merk} (setara)` : `Merk: ${d.map((x) => `${x.merk} (setara) untuk ${x.nama}`).join('; ')}`)
+  }
+  return out
+}

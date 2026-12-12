@@ -9,6 +9,7 @@ import { hitungHarga, KELOMPOK_LABEL, type BarisPenawaran, type KelompokRingkas 
 import { kopDari, ttdDari } from '@/lib/kop'
 import KopSurat from '@/components/KopSurat'
 import { potretRks, statusRks } from '@/lib/rks'
+import { merkPerBarisRab } from '@/lib/rincian-material'
 import { Lock } from 'lucide-react'
 import PrintButton from '@/components/PrintButton'
 import UnduhPdf from '@/components/pdf/UnduhPdf'
@@ -48,6 +49,8 @@ export default async function QuotationDetailPage({
     diskon_pct: Number(quotation.discount_percent) || 0,
   })
   const items = harga.baris
+  // Merk material yang ditetapkan di Harga & Margin ikut tampil di surat, agar klien tahu spesifikasinya.
+  const merkBaris = merkPerBarisRab(dataHarga.rincianMaterial)
 
   const {
     data: { user },
@@ -101,7 +104,7 @@ export default async function QuotationDetailPage({
     secItems.forEach((it, idx) =>
       barisPdf.push([
         String(idx + 1),
-        it.material_klien ? `${it.name} (material disediakan pemilik)` : it.name,
+        [it.material_klien ? `${it.name} (material disediakan pemilik)` : it.name, merkBaris.get(it.ref)].filter(Boolean).join('\n'),
         it.volume.toLocaleString('id-ID'),
         it.unit ?? '',
         rupiahPdf(it.harga_satuan),
@@ -262,6 +265,7 @@ export default async function QuotationDetailPage({
                     <td className="py-1 pr-2 align-top text-slate-500">{idx + 1}</td>
                     <td className="py-1 pr-2 align-top">
                       {it.name}
+                      {merkBaris.get(it.ref) && <span className="block text-[10.5px] text-slate-500">{merkBaris.get(it.ref)}</span>}
                       {it.material_klien && <span className="block text-[10px] italic text-slate-500">material disediakan pemilik</span>}
                     </td>
                     <td className="py-1 pr-2 text-right align-top">{it.volume.toLocaleString('id-ID')}</td>
