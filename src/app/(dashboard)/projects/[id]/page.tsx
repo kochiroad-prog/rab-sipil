@@ -63,7 +63,9 @@ export default async function ProjectDetailPage({
   const rabItems = items ?? []
 
   const dataHarga = await muatDataHarga(supabase, id)
-  const harga = dataHarga ? hitungHarga(dataHarga.baris, dataHarga.extras, dataHarga.set) : null
+  const hargaHitung = dataHarga ? hitungHarga(dataHarga.baris, dataHarga.extras, dataHarga.set) : null
+  // Proyek tanpa pekerjaan belum punya margin — jangan tampil "0% di bawah batas".
+  const harga = hargaHitung && hargaHitung.harga_jual > 0 ? hargaHitung : null
   const rp = (n: number) =>
     new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Math.round(n))
   const statusHarga = harga
