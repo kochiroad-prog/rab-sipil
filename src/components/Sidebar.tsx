@@ -2,8 +2,13 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import ProyekNav from './proyek/ProyekNav'
+import { useProyekAktif } from './proyek/ProyekAktif'
 import { NAV, isActivePath } from './nav-items'
+
+const LIPAT_KEY = 'gostruc:sidebar-lipat'
 
 type SidebarProps = {
   pathname: string
@@ -21,6 +26,25 @@ export default function Sidebar({
   onNavigate,
   logoutAction,
 }: SidebarProps) {
+  // Grup menu global bisa dilipat (diingat per perangkat). Saat berada di dalam proyek,
+  // grup yang tidak berisi halaman aktif terlipat secara bawaan supaya menu proyek lega.
+  const { alur } = useProyekAktif()
+  const diProyek = !!alur && pathname.startsWith(`/projects/${alur.id}`)
+  const [lipat, setLipat] = useState<Record<string, boolean>>({})
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLipat(JSON.parse(localStorage.getItem(LIPAT_KEY) ?? '{}'))
+    } catch {}
+  }, [])
+  const ubahLipat = (g: string, nilai: boolean) =>
+    setLipat((x) => {
+      const n = { ...x, [g]: nilai }
+      try {
+        localStorage.setItem(LIPAT_KEY, JSON.stringify(n))
+      } catch {}
+      return n
+    })
   return (
     <div className="glass flex h-full flex-col overflow-hidden rounded-[28px]">
       {/* Brand */}
@@ -37,16 +61,26 @@ export default function Sidebar({
         )}
       </Link>
 
-      <nav className={`flex flex-1 flex-col gap-5 overflow-y-auto pb-4 ${collapsed ? 'px-3' : 'px-3.5'}`}>
-        {NAV.map((g, gi) => (
+      <nav className={`flex flex-1 flex-col gap-4 overflow-y-auto pb-4 ${collapsed ? 'px-3' : 'px-3.5'}`}>
+        <ProyekNav pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} />
+        {NAV.map((g, gi) => {
+          const berisiAktif = g.items.some((it) => isActivePath(pathname, it.href, it.exact))
+          const terlipat = !collapsed && !berisiAktif && (lipat[g.group] ?? (diProyek && g.group !== 'Utama'))
+          return (
           <div key={g.group}>
             {collapsed ? (
               gi > 0 && <div className="mx-auto mb-3 h-px w-8 bg-slate-900/10" />
             ) : (
-              <div className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+              <button
+                type="button"
+                onClick={() => ubahLipat(g.group, !terlipat)}
+                className="flex w-full items-center justify-between px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400 hover:text-slate-600"
+              >
                 {g.group}
-              </div>
+                <ChevronDown size={13} className={`transition ${terlipat ? '-rotate-90' : ''}`} />
+              </button>
             )}
+            {!terlipat && (
             <div className="flex flex-col gap-1">
               {g.items.map(({ href, label, icon: Icon, exact }) => {
                 const active = isActivePath(pathname, href, exact)
@@ -87,8 +121,10 @@ export default function Sidebar({
                 )
               })}
             </div>
+            )}
           </div>
-        ))}
+          )
+        })}
       </nav>
 
       <div className={`flex shrink-0 gap-1.5 border-t border-slate-900/[0.06] p-3 ${collapsed ? 'flex-col items-center' : 'items-center'}`}>

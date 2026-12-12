@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Bell, Building, ChevronDown, LogOut, Menu, Plus, X } from 'lucide-react'
 import Sidebar from './Sidebar'
+import { ProyekAktifProvider } from './proyek/ProyekAktif'
 import { TOP_TABS, isActivePath } from './nav-items'
 
 const COLLAPSE_KEY = 'gostruc:sidebar-collapsed'
@@ -119,6 +120,7 @@ export default function AppShell({
   }
 
   return (
+    <ProyekAktifProvider>
     <div className="relative flex min-h-screen flex-col">
       {/* Sidebar desktop */}
       <aside
@@ -217,5 +219,6 @@ export default function AppShell({
         </main>
       </div>
     </div>
+    </ProyekAktifProvider>
   )
 }

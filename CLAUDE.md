@@ -55,3 +55,14 @@
 - AI Claude lewat OpenRouter: `tanyaClaude()` di `src/lib/ai-claude.ts`, model env `OPENROUTER_CLAUDE_MODEL`
   (bawaan `anthropic/claude-sonnet-5.5`, otomatis turun ke cadangan bila nama model ditolak). Dipakai baca foto borongan
   (`/api/ai/borongan-foto`) dan RKS (`/api/ai/rks`). Foto borongan diperkecil di browser (`kompresGambar`) & tersimpan otomatis.
+
+## Navigasi proyek (12 Des 2026)
+- Status langkah kerja satu proyek dihitung SATU tempat: `muatAlurProyek()` di `src/lib/alur-proyek.ts` (4 fase:
+  Perencanaan, Kontrak, Pelaksanaan, Serah terima). Dipakai sidebar (`ProyekNav`), bilah fase (`FaseProyek`) dan kartu
+  "Perlu tindakan" di Ringkasan. Menambah langkah/menu proyek = tambah di sini, jangan menghitung status di tempat lain.
+- Sidebar: menu global tetap tampil (pola Rabtor). Proyek aktif disimpan `ProyekAktifProvider` (localStorage); di dalam
+  proyek menu fase terbuka, di menu global terlipat jadi satu baris "Kembali ke proyek".
+- "Ukur volume" = tab bersama (`TabUkur`) di atas Take-off, Borongan, Backup Volume/Template, dan `/ukur?tab=impor|foto`.
+  RAB tetap di halaman proyek (`#rab`) karena banyak aksi me-revalidate `/projects/[id]`.
+- Proyek "Renovasi & Penawaran Hogwart Lantai 2" dan "Renovasi & Perawatan Rumah Hogwart — Borongan Tukang" adalah proyek
+  BETULAN milik pemilik — datanya jangan diubah untuk uji. Uji pakai proyek "Demo Rumah 2 Lantai".
