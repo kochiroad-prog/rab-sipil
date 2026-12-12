@@ -2,7 +2,9 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Copy, ExternalLink, Landmark, Loader2, MapPin, MessageCircle, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Camera, Copy, ExternalLink, Landmark, Loader2, MapPin, MessageCircle, Pencil, Plus, Search, Trash2, TrendingUp, X } from 'lucide-react'
+import SurveiTokoModal from '@/components/supplier/SurveiTokoModal'
+import KenaikanHargaModal from '@/components/supplier/KenaikanHargaModal'
 import type { Supplier } from '@/types/database'
 import { hapusSupplier, simpanSupplier } from '@/app/(dashboard)/suppliers/actions'
 import { JENIS_SUPPLIER, KANAL_SUPPLIER, KATEGORI_SUPPLIER } from '@/lib/supplier-konstanta'
@@ -24,6 +26,8 @@ export default function SuppliersClient({ suppliers, jumlahMaterial }: { supplie
   const [pending, start] = useTransition()
   const [pesan, setPesan] = useState<string | null>(null)
   const [disalin, setDisalin] = useState<string | null>(null)
+  const [survei, setSurvei] = useState(false)
+  const [naik, setNaik] = useState<Supplier | null>(null)
 
   const tampil = useMemo(() => {
     const k = q.trim().toLowerCase()
@@ -69,11 +73,16 @@ export default function SuppliersClient({ suppliers, jumlahMaterial }: { supplie
           ))}
         </div>
         <span className="text-xs text-slate-400">{tampil.length} supplier</span>
-        <button onClick={() => setForm('baru')} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+        <button onClick={() => setSurvei(true)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">
+          <Camera size={15} /> Impor foto survei toko
+        </button>
+        <button onClick={() => setForm('baru')} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
           <Plus size={15} /> Tambah Supplier
         </button>
       </div>
 
+      {survei && <SurveiTokoModal onTutup={() => setSurvei(false)} />}
+      {naik && <KenaikanHargaModal supplier={{ id: naik.id, name: naik.name }} onTutup={() => setNaik(null)} />}
       {pesan && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{pesan}</p>}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -152,6 +161,9 @@ export default function SuppliersClient({ suppliers, jumlahMaterial }: { supplie
                 <td className="px-4 py-3 text-right text-slate-700">{jumlahMaterial[s.id] ?? 0}</td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1">
+                    <button onClick={() => setNaik(s)} className="rounded-md p-1.5 text-slate-500 hover:bg-brand-50 hover:text-brand-700" title="Toko mengabarkan kenaikan harga" aria-label="Kenaikan harga">
+                      <TrendingUp size={15} />
+                    </button>
                     <button onClick={() => setForm(s)} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Edit">
                       <Pencil size={15} />
                     </button>

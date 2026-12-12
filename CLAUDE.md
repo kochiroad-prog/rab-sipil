@@ -66,3 +66,13 @@
   RAB tetap di halaman proyek (`#rab`) karena banyak aksi me-revalidate `/projects/[id]`.
 - Proyek "Renovasi & Penawaran Hogwart Lantai 2" dan "Renovasi & Perawatan Rumah Hogwart — Borongan Tukang" adalah proyek
   BETULAN milik pemilik — datanya jangan diubah untuk uji. Uji pakai proyek "Demo Rumah 2 Lantai".
+
+## Survei toko & kenaikan harga (12 Des 2026)
+- PDF "Permohonan Penawaran Harga" (`src/lib/pdf-permohonan-harga.ts`, tombol di Rincian material) — isian data toko
+  SAMA urutannya dengan form Supplier. Hasil isian difoto → `/api/ai/survei-toko` (Claude) → `SurveiTokoModal` di /suppliers
+  → `simpanHasilSurvei()` (`suppliers/survei-actions.ts`): supplier baru/perbarui yang serupa, harga masuk
+  `material_suppliers` (+merk, satuan_jual, berlaku_sampai) & `material_price_history`; harga utama material hanya
+  diganti bila dicentang. Foto & ketentuan disimpan di `supplier_surveys`.
+- Kenaikan harga per supplier (`naikkanHargaSupplier`): semua/beberapa material, persen (boleh negatif), harga utama ikut
+  hanya bila supplier itu supplier utamanya & opsi dicentang. Tercatat di `supplier_kenaikan_harga` + riwayat harga.
+  Harga utama material SELALU lewat jalur owner/`material_overrides` (material bawaan tidak boleh disunting langsung).

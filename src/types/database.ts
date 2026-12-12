@@ -159,6 +159,7 @@ export type Supplier = {
   bank_name: string | null
   account_name: string | null
   account_number: string | null
+  kontak_nama?: string | null
   created_at: string
   updated_at: string
 }
