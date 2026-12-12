@@ -10,7 +10,7 @@ export default async function ProyekLayout({ children, params }: { children: Rea
   const { id } = await params
   const supabase = await createClient()
   const hitung = (tabel: string) => supabase.from(tabel).select('id', { count: 'exact', head: true }).eq('project_id', id)
-  const [{ data: project }, takeoff, borongan, rab, rabTertaut, penawaran, spk, po, laporan] = await Promise.all([
+  const [{ data: project }, takeoff, borongan, rab, rabTertaut, penawaran, spk, po, laporan, rksDok, rksPasal, spkKontrak, cco, bast] = await Promise.all([
     supabase.from('projects').select('id, name, status, rks_disetujui_at').eq('id', id).maybeSingle(),
     hitung('takeoff_marks'),
     hitung('borongan_sheets'),
@@ -20,6 +20,11 @@ export default async function ProyekLayout({ children, params }: { children: Rea
     hitung('manpower_spk'),
     hitung('purchase_orders'),
     hitung('daily_reports'),
+    supabase.from('project_rks').select('status, versi').eq('project_id', id).maybeSingle(),
+    hitung('project_rks_pasal'),
+    supabase.from('project_spk_kontrak').select('status, nomor').eq('project_id', id).neq('status', 'batal').order('created_at', { ascending: false }).limit(1),
+    supabase.from('project_cco').select('status').eq('project_id', id),
+    supabase.from('project_bast').select('jenis, status, progres_pct').eq('project_id', id).neq('status', 'batal'),
   ])
   if (!project) return <>{children}</>
 
@@ -50,7 +55,15 @@ export default async function ProyekLayout({ children, params }: { children: Rea
       href: `${b}/harga`,
       cocok: ['/harga'],
       status: !nRab ? 'belum' : project.rks_disetujui_at ? 'selesai' : 'perlu',
-      ket: !nRab ? 'markup, merk material, cek margin' : project.rks_disetujui_at ? 'RKS disetujui PM' : 'koreksi kebutuhan → RKS oleh PM',
+      ket: !nRab ? 'markup, merk material, cek margin' : project.rks_disetujui_at ? 'HPP dicek PM' : 'koreksi kebutuhan → cek HPP oleh PM',
+    },
+    {
+      kunci: 'rks',
+      judul: 'RKS',
+      href: `${b}/rks`,
+      cocok: ['/rks'],
+      status: rksDok.data?.status === 'disetujui' ? 'selesai' : n(rksPasal) ? 'perlu' : nRab ? 'siap' : 'belum',
+      ket: rksDok.data?.status === 'disetujui' ? `v${rksDok.data.versi} disetujui` : n(rksPasal) ? `${n(rksPasal)} pasal · belum disetujui` : 'syarat & spesifikasi teknis',
     },
     {
       kunci: 'penawaran',
@@ -61,11 +74,19 @@ export default async function ProyekLayout({ children, params }: { children: Rea
       ket: n(penawaran) ? `${n(penawaran)} surat` : 'PDF berkop ke klien',
     },
     {
+      kunci: 'spk-kontrak',
+      judul: 'SPK kontrak',
+      href: `${b}/spk`,
+      cocok: ['/spk'],
+      status: spkKontrak.data?.[0] ? (spkKontrak.data[0].status === 'draft' ? 'perlu' : 'selesai') : n(penawaran) ? 'siap' : 'belum',
+      ket: spkKontrak.data?.[0] ? `${spkKontrak.data[0].nomor} · ${spkKontrak.data[0].status}` : 'perintah kerja klien · OMNISALES',
+    },
+    {
       kunci: 'produksi',
       judul: 'Mulai produksi',
       href: `${b}/produksi`,
       cocok: ['/produksi'],
-      status: project.status === 'active' || project.status === 'completed' ? 'selesai' : n(penawaran) ? 'siap' : 'belum',
+      status: project.status === 'active' || project.status === 'done' ? 'selesai' : n(penawaran) ? 'siap' : 'belum',
       ket: 'pilar siap, DP klien',
     },
     {
@@ -91,6 +112,22 @@ export default async function ProyekLayout({ children, params }: { children: Rea
       cocok: ['/laporan-harian'],
       status: n(laporan) ? 'selesai' : project.status === 'active' ? 'siap' : 'belum',
       ket: n(laporan) ? `${n(laporan)} laporan harian` : 'laporan harian & progres',
+    },
+    {
+      kunci: 'cco',
+      judul: 'Tambah kurang',
+      href: `${b}/tambah-kurang`,
+      cocok: ['/tambah-kurang'],
+      status: (cco.data ?? []).some((c) => c.status === 'diajukan') ? 'perlu' : (cco.data ?? []).some((c) => c.status === 'disetujui') ? 'selesai' : project.status === 'active' ? 'siap' : 'belum',
+      ket: (cco.data ?? []).length ? `${(cco.data ?? []).length} perubahan · ${(cco.data ?? []).filter((c) => c.status === 'diajukan').length} menunggu` : 'perubahan pekerjaan di lapangan',
+    },
+    {
+      kunci: 'bast',
+      judul: 'BAST',
+      href: `${b}/bast`,
+      cocok: ['/bast'],
+      status: (bast.data ?? []).some((x) => x.jenis === 'fho' && x.status === 'ditandatangani') ? 'selesai' : (bast.data ?? []).length ? 'perlu' : n(laporan) ? 'siap' : 'belum',
+      ket: (bast.data ?? []).length ? `${Math.max(...(bast.data ?? []).map((x) => Number(x.progres_pct)))}% diserahkan` : 'serah terima bertahap / PHO / FHO',
     },
   ]
 

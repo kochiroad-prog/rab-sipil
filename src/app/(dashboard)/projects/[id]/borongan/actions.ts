@@ -468,3 +468,91 @@ export async function buatSpkDariBorongan(projectId: string, sheetId: string): P
   revalidatePath(`/projects/${projectId}/manpower/spk`)
   return { ok: true, data: { spkId: spkId! } }
 }
+
+// ---------------- Impor hasil baca foto (AI) ----------------
+/**
+ * Memasukkan hasil baca foto kertas tukang ke lembar. Mode 'tambah' menambahkan ke zona
+ * berkode sama (atau zona baru); 'ganti' menghapus baris yang BELUM terbit ke RAB dulu.
+ */
+export async function imporHasilFoto(
+  projectId: string,
+  sheetId: string,
+  hasil: import('@/lib/borongan-foto').HasilFotoBorongan,
+  mode: 'tambah' | 'ganti',
+): Promise<Hasil<{ zona: number; baris: number }>> {
+  const { supabase, user } = await konteks()
+  if (!user) return { ok: false, error: 'Sesi habis' }
+  const sheet = await sheetMilik(supabase, sheetId)
+  if (!sheet) return { ok: false, error: 'Lembar tidak ditemukan' }
+  const { normalisasiHasilFoto } = await import('@/lib/borongan-foto')
+  const h = normalisasiHasilFoto(hasil)
+  if (!h.zona.length) return { ok: false, error: 'Tidak ada baris untuk dimasukkan' }
+
+  if (mode === 'ganti') {
+    const { data: lama } = await supabase.from('borongan_items').select('id, rab_item_id').eq('sheet_id', sheetId)
+    const bebas = (lama ?? []).filter((x) => !x.rab_item_id).map((x) => x.id)
+    if (bebas.length) await supabase.from('borongan_items').delete().in('id', bebas)
+    const { data: zLama } = await supabase.from('borongan_zona').select('id').eq('sheet_id', sheetId)
+    for (const z of zLama ?? []) {
+      const { count } = await supabase.from('borongan_items').select('id', { count: 'exact', head: true }).eq('zona_id', z.id)
+      if (!count) await supabase.from('borongan_zona').delete().eq('id', z.id)
+    }
+  }
+
+  const { data: zonaAda } = await supabase.from('borongan_zona').select('id, kode, sort').eq('sheet_id', sheetId)
+  const peta = new Map((zonaAda ?? []).map((z) => [z.kode.toUpperCase(), z.id]))
+  let sortZ = Math.max(0, ...(zonaAda ?? []).map((z) => z.sort ?? 0))
+  const { data: itemAda } = await supabase.from('borongan_items').select('sort').eq('sheet_id', sheetId)
+  let sortI = Math.max(0, ...(itemAda ?? []).map((i) => i.sort ?? 0))
+  let nBaris = 0
+
+  for (const z of h.zona) {
+    let zid = peta.get(z.kode)
+    if (!zid) {
+      const { data, error } = await supabase
+        .from('borongan_zona')
+        .insert({ sheet_id: sheetId, kode: z.kode, nama: z.nama, lantai: z.lantai, total_tulisan: z.total_tulisan, sort: ++sortZ })
+        .select('id')
+        .single()
+      if (error || !data) return { ok: false, error: error?.message ?? 'Gagal membuat zona' }
+      zid = data.id
+      peta.set(z.kode, data.id)
+    } else if (z.total_tulisan != null) {
+      await supabase.from('borongan_zona').update({ total_tulisan: z.total_tulisan }).eq('id', zid)
+    }
+    const baris = z.items.map((it) => ({
+      sheet_id: sheetId,
+      zona_id: zid!,
+      uraian: it.uraian,
+      satuan: it.satuan,
+      volume: it.volume,
+      harga_upah: it.harga_upah,
+      total_tulisan: it.total_tulisan,
+      dicoret: it.dicoret,
+      catatan: it.catatan ? `${it.catatan} (dibaca AI)` : 'dibaca AI dari foto',
+      sort: ++sortI,
+    }))
+    const { error } = await supabase.from('borongan_items').insert(baris)
+    if (error) return { ok: false, error: error.message }
+    nBaris += baris.length
+  }
+
+  const kepala: Record<string, unknown> = { updated_at: new Date().toISOString() }
+  if (h.total_tulisan != null && (mode === 'ganti' || sheet.total_tulisan == null)) kepala.total_tulisan = h.total_tulisan
+  if (h.tanggal && mode === 'ganti') kepala.tanggal = h.tanggal
+  if (h.worker_name && !sheet.worker_name) kepala.worker_name = h.worker_name
+  await supabase.from('borongan_sheets').update(kepala).eq('id', sheetId)
+
+  segar(projectId)
+  return { ok: true, data: { zona: h.zona.length, baris: nBaris }, pesan: `${nBaris} baris di ${h.zona.length} zona dimasukkan. Periksa yang bertanda "Hitungan beda", lalu tambahkan material.` }
+}
+
+/** Simpan daftar foto saja (dipanggil otomatis tiap selesai unggah / hapus foto). */
+export async function simpanFotoLembar(projectId: string, sheetId: string, urls: string[]): Promise<Hasil> {
+  const { supabase, user } = await konteks()
+  if (!user) return { ok: false, error: 'Sesi habis' }
+  const { error } = await supabase.from('borongan_sheets').update({ foto_urls: [...new Set(urls)], updated_at: new Date().toISOString() }).eq('id', sheetId)
+  if (error) return { ok: false, error: error.message }
+  segar(projectId)
+  return { ok: true }
+}

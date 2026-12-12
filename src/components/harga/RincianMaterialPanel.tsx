@@ -50,7 +50,7 @@ export default function RincianMaterialPanel({
   return (
     <Panel
       title="Rincian material & spesifikasi"
-      subtitle="Angka Material di atas = komponen material AHSP tiap baris RAB × volume. Klik sebuah material untuk melihat baris RAB asalnya, lalu tetapkan merk, tipe, harga, atau koreksi jumlah kebutuhannya — semuanya langsung masuk HPP, penawaran, dan Purchasing, dan tercatat untuk cek RKS oleh PM."
+      subtitle="Angka Material di atas = komponen material AHSP tiap baris RAB × volume. Klik sebuah material untuk melihat baris RAB asalnya, lalu tetapkan merk, tipe, harga, atau koreksi jumlah kebutuhannya — semuanya langsung masuk HPP, penawaran, dan Purchasing, dan tercatat untuk cek cek HPP oleh PM."
       aksi={
         <div className="text-right text-xs text-slate-500">
           <div>
@@ -313,7 +313,7 @@ function ModalSpek({
           <p className="text-xs font-semibold text-amber-900">Koreksi kebutuhan</p>
           <p className="mt-0.5 text-[11px] text-amber-800">
             Kalau menurut penilaian estimator kebutuhannya kurang/lebih dari hitungan AHSP, isi selisihnya (+ tambah, − kurangi). Koreksi masuk HPP,
-            penawaran, dan daftar belanja Purchasing, dan tercatat untuk dicek PM di RKS.
+            penawaran, dan daftar belanja Purchasing, dan tercatat untuk dicek PM saat cek HPP.
           </p>
           <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[10rem_1fr]">
             <label className="block">

@@ -37,3 +37,21 @@
 - RKS: PM menyetujui di Harga & Margin; `projects.rks_potret` memotret HPP langsung + qty/harga tiap
   material + jumlah baris RAB (BUKAN markup). `statusRks()` membandingkan → 'berubah' bila beda.
   PDF/cetak penawaran dikunci selama RKS belum 'disetujui'. Semua perubahan tercatat di `project_harga_log`.
+
+## Kontrak: SPK Kontrak, Tambah Kurang, BAST, RKS (12 Des 2026)
+- Satu sumber nilai kontrak: `muatKontrak()` di `src/lib/kontrak-data.ts` (SPK kontrak aktif → penawaran
+  terakhir/diterima → harga jual RAB), rekap CCO di `rekapKontrak()` (`src/lib/kontrak.ts`). Hanya CCO
+  berstatus `disetujui` yang mengubah nilai kontrak akhir; BAST memakai nilai akhir itu.
+- Tambah kurang (`project_cco` + `project_cco_items`): item kontrak = harga satuan kontrak (setelah diskon penawaran),
+  item baru = harga nego. CCO disetujui terkunci; ubah = kembalikan ke draf. TIDAK mengubah RAB/HPP.
+- BAST (`project_bast`): tahap (progres kumulatif) / PHO (100%, mulai pemeliharaan) / FHO (cairkan retensi, proyek → `done`).
+  Tagihan dihitung server di `hitungBast()`; checklist wajib lengkap sebelum "ditandatangani".
+- SPK Kontrak (`project_spk_kontrak`) = SPK klien → GoStruc (beda dengan `manpower_spk` = SPK tukang). Sinkron OMNISALES
+  lewat `src/lib/omnisales.ts` ⇄ `OMNISALES/app/api/integrasi/gostruc/spk` dengan header `x-gostruc-secret`
+  (env `GOSTRUC_INTEGRATION_SECRET` sama di kedua Vercel). Penaut di OMNISALES: baris `[GoStruc:<project_id>]` di `catatan`.
+- RKS dokumen (`project_rks`, `project_rks_pasal`, `project_rks_log`) = syarat & spesifikasi teknis. Setiap ubah/hapus/tambah
+  WAJIB lewat aksi di `rks/actions.ts` (mencatat log; bila sudah disetujui → kembali draf, versi naik saat disetujui ulang).
+  "Cek HPP oleh PM" di Harga & Margin (kolom lama `projects.rks_*`) BUKAN RKS — labelnya sudah diganti.
+- AI Claude lewat OpenRouter: `tanyaClaude()` di `src/lib/ai-claude.ts`, model env `OPENROUTER_CLAUDE_MODEL`
+  (bawaan `anthropic/claude-sonnet-5.5`, otomatis turun ke cadangan bila nama model ditolak). Dipakai baca foto borongan
+  (`/api/ai/borongan-foto`) dan RKS (`/api/ai/rks`). Foto borongan diperkecil di browser (`kompresGambar`) & tersimpan otomatis.

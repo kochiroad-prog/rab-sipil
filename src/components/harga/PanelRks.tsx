@@ -11,7 +11,7 @@ export type LogHarga = { id: string; dibuat_at: string; oleh: string | null; jen
 const waktu = (s: string) =>
   new Date(s).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })
 
-const LABEL_JENIS: Record<string, string> = { koreksi: 'Koreksi', harga: 'Harga', spek: 'Spesifikasi', rks: 'RKS' }
+const LABEL_JENIS: Record<string, string> = { koreksi: 'Koreksi', harga: 'Harga', spek: 'Spesifikasi', rks: 'Cek HPP' }
 
 export default function PanelRks({ projectId, rks, log, namaAwal }: { projectId: string; rks: StatusRks; log: LogHarga[]; namaAwal: string }) {
   const router = useRouter()
@@ -44,10 +44,10 @@ export default function PanelRks({ projectId, rks, log, namaAwal }: { projectId:
 
   const gaya =
     rks.status === 'disetujui'
-      ? { kotak: 'bg-emerald-50 ring-emerald-200', ikon: <CheckCircle2 className="text-emerald-600" size={22} />, judul: 'RKS disetujui — penawaran boleh dicetak' }
+      ? { kotak: 'bg-emerald-50 ring-emerald-200', ikon: <CheckCircle2 className="text-emerald-600" size={22} />, judul: 'HPP sudah dicek PM — penawaran boleh dicetak' }
       : rks.status === 'berubah'
-        ? { kotak: 'bg-amber-50 ring-amber-300', ikon: <AlertTriangle className="text-amber-600" size={22} />, judul: 'Ada perubahan sejak RKS disetujui — PM perlu cek ulang' }
-        : { kotak: 'bg-slate-50 ring-slate-200', ikon: <ClipboardCheck className="text-slate-500" size={22} />, judul: 'RKS belum dicek PM — penawaran belum bisa dicetak' }
+        ? { kotak: 'bg-amber-50 ring-amber-300', ikon: <AlertTriangle className="text-amber-600" size={22} />, judul: 'Ada perubahan sejak HPP dicek — PM perlu cek ulang' }
+        : { kotak: 'bg-slate-50 ring-slate-200', ikon: <ClipboardCheck className="text-slate-500" size={22} />, judul: 'HPP belum dicek PM — penawaran belum bisa dicetak' }
 
   return (
     <section className={`rounded-[28px] p-5 ring-1 ${gaya.kotak}`}>
@@ -57,8 +57,8 @@ export default function PanelRks({ projectId, rks, log, namaAwal }: { projectId:
           <div>
             <p className="font-semibold text-slate-900">{gaya.judul}</p>
             <p className="mt-0.5 max-w-2xl text-sm text-slate-600">
-              Alur: estimator mengoreksi kebutuhan &amp; spesifikasi di <b>Rincian material</b> di bawah → PM mengecek seluruh kebutuhan (RKS) lalu
-              menyetujui → baru surat penawaran bisa dicetak/PDF. Markup &amp; diskon tetap boleh diubah sesudahnya tanpa membatalkan RKS.
+              Alur: estimator mengoreksi kebutuhan &amp; spesifikasi di <b>Rincian material</b> di bawah → PM mengecek seluruh kebutuhan &amp; HPP lalu
+              menyetujui → baru surat penawaran bisa dicetak/PDF. Markup &amp; diskon tetap boleh diubah sesudahnya tanpa membatalkan persetujuan ini. (Dokumen syarat &amp; spesifikasi teknis ada di menu <b>RKS</b>.).
             </p>
             {rks.status !== 'belum' && (
               <p className="mt-1 text-xs text-slate-500">
@@ -71,7 +71,7 @@ export default function PanelRks({ projectId, rks, log, namaAwal }: { projectId:
         <div className="flex gap-2">
           {rks.status !== 'disetujui' && !form && (
             <button onClick={() => setForm(true)} className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
-              {rks.status === 'berubah' ? 'Cek ulang & setujui' : 'Cek & setujui RKS'}
+              {rks.status === 'berubah' ? 'Cek ulang & setujui' : 'Cek & setujui HPP'}
             </button>
           )}
           {rks.status !== 'belum' && (
@@ -95,7 +95,7 @@ export default function PanelRks({ projectId, rks, log, namaAwal }: { projectId:
 
       {logSejak.length > 0 && rks.status !== 'disetujui' && (
         <div className="mt-3 rounded-2xl bg-white/80 p-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{sejak ? 'Diubah sejak RKS' : 'Perubahan yang perlu dicek'}</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{sejak ? 'Diubah sejak dicek' : 'Perubahan yang perlu dicek'}</p>
           <ul className="mt-1 space-y-1.5 text-sm">
             {logSejak.slice(0, 12).map((l) => (
               <li key={l.id}>
@@ -118,7 +118,7 @@ export default function PanelRks({ projectId, rks, log, namaAwal }: { projectId:
             <input value={oleh} onChange={(e) => setOleh(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-900/10 px-3 py-2 text-sm" />
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-slate-600">Catatan RKS (opsional)</span>
+            <span className="text-xs font-medium text-slate-600">Catatan cek HPP (opsional)</span>
             <input
               value={catatan}
               onChange={(e) => setCatatan(e.target.value)}

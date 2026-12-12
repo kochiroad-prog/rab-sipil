@@ -165,7 +165,7 @@ export default async function QuotationDetailPage({
           {dikunci ? (
             <span
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200 px-3.5 py-1.5 text-sm font-semibold text-slate-500"
-              title={rksBelum ? 'PDF dikunci: RKS belum disetujui PM' : `PDF dikunci: margin ${harga.margin_pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% di bawah batas ${dataHarga.set.margin_floor_pct}%`}
+              title={rksBelum ? 'PDF dikunci: HPP belum dicek PM' : `PDF dikunci: margin ${harga.margin_pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% di bawah batas ${dataHarga.set.margin_floor_pct}%`}
             >
               <Lock size={14} /> Cetak &amp; PDF dikunci — lihat alasannya di bawah
             </span>
@@ -183,7 +183,7 @@ export default async function QuotationDetailPage({
           <ShieldAlert size={20} className="mt-0.5 shrink-0" />
           <div>
             <p className="font-semibold">
-              PDF &amp; cetak dikunci: {rks.status === 'berubah' ? 'kebutuhan berubah sejak RKS disetujui' : 'RKS belum dicek & disetujui PM'}.
+              PDF &amp; cetak dikunci: {rks.status === 'berubah' ? 'kebutuhan berubah sejak HPP dicek PM' : 'HPP belum dicek & disetujui PM'}.
             </p>
             {rks.status === 'berubah' && (
               <ul className="mt-1 list-disc pl-5 text-xs">
@@ -195,7 +195,7 @@ export default async function QuotationDetailPage({
             <p className="mt-1">
               PM mengecek ulang seluruh kebutuhan material &amp; harga di{' '}
               <Link href={`/projects/${id}/harga`} className="font-semibold underline">
-                Harga &amp; Margin › RKS
+                Harga &amp; Margin › Cek HPP
               </Link>
               , lalu menekan “Setujui”. Tombol PDF muncul sendiri sesudahnya.
             </p>

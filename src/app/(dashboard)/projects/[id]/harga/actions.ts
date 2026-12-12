@@ -229,7 +229,7 @@ export async function simpanSpekMaterial(projectId: string, isi: IsiSpekMaterial
     .maybeSingle()
   const koreksiLama = Number(lama?.koreksi_qty) || 0
   const koreksiBerubah = Math.abs(koreksiLama - koreksi) > 1e-9
-  if (koreksiBerubah && !teks(isi.alasan_koreksi)) return { ok: false, error: 'Tulis alasan koreksi kebutuhan — dibaca PM saat cek RKS.' }
+  if (koreksiBerubah && !teks(isi.alasan_koreksi)) return { ok: false, error: 'Tulis alasan koreksi kebutuhan — dibaca PM saat cek HPP.' }
   const oleh = await namaPengguna(supabase)
 
   const { error } = await supabase.from('project_material_specs').upsert(
@@ -286,7 +286,7 @@ export async function setujuiRks(projectId: string, f: { oleh: string; catatan: 
     .update({ rks_disetujui_at: new Date().toISOString(), rks_disetujui_oleh: oleh, rks_catatan: teks(f.catatan), rks_potret: potret })
     .eq('id', projectId)
   if (error) return { ok: false, error: error.message }
-  await catatLog(supabase, projectId, 'rks', `RKS disetujui oleh ${oleh} — HPP langsung Rp ${angkaId(Math.round(h.hpp_langsung))}, ${data.rincianMaterial.length} material`, teks(f.catatan))
+  await catatLog(supabase, projectId, 'rks', `HPP dicek & disetujui oleh ${oleh} — HPP langsung Rp ${angkaId(Math.round(h.hpp_langsung))}, ${data.rincianMaterial.length} material`, teks(f.catatan))
   segarkan(projectId)
   return { ok: true }
 }
@@ -298,7 +298,7 @@ export async function batalkanRks(projectId: string, alasan: string): Promise<Ha
     .update({ rks_disetujui_at: null, rks_disetujui_oleh: null, rks_catatan: null, rks_potret: null })
     .eq('id', projectId)
   if (error) return { ok: false, error: error.message }
-  await catatLog(supabase, projectId, 'rks', 'Persetujuan RKS dibatalkan', teks(alasan))
+  await catatLog(supabase, projectId, 'rks', 'Persetujuan cek HPP dibatalkan', teks(alasan))
   segarkan(projectId)
   return { ok: true }
 }

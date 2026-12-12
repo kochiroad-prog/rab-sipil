@@ -26,3 +26,24 @@ export async function uploadToBucket(bucket: UploadBucket, file: File | Blob, ex
 
 // isImageUrl dipindah ke '@/lib/url-utils' (tanpa 'use client') supaya bisa dipanggil langsung
 // dari Server Component (mis. halaman /estimator riwayat) tanpa kena error RSC boundary.
+
+/**
+ * Perkecil foto sebelum diunggah (sisi terpanjang ≤ maks px, JPEG). Foto HP 8–12 MB jadi
+ * ±0,5–1 MB: unggah cepat di lapangan dan tetap tajam untuk dibaca AI.
+ */
+export async function kompresGambar(file: File, maks = 2200, kualitas = 0.85): Promise<File | Blob> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file
+  try {
+    const bmp = await createImageBitmap(file)
+    const skala = Math.min(1, maks / Math.max(bmp.width, bmp.height))
+    if (skala === 1 && file.size < 1.5 * 1024 * 1024) return file
+    const c = document.createElement('canvas')
+    c.width = Math.round(bmp.width * skala)
+    c.height = Math.round(bmp.height * skala)
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
+    const blob: Blob | null = await new Promise((r) => c.toBlob(r, 'image/jpeg', kualitas))
+    return blob ?? file
+  } catch {
+    return file
+  }
+}

@@ -14,7 +14,6 @@ import {
   Database,
   FileSignature,
   HardHat,
-  ImageIcon,
   Layers,
   Loader2,
   Map as MapIcon,
@@ -29,7 +28,7 @@ import {
   X,
 } from 'lucide-react'
 import { inputDasar, rp, rpRingkas, tombolGelap, tombolTerang } from '@/components/harga/ui'
-import PhotoUploadInput from '@/components/PhotoUploadInput'
+import BacaFotoPanel from '@/components/borongan/BacaFotoPanel'
 import { LABEL_STATUS, biayaMaterialPerSatuan, cekBaris, kodeZonaBerikut, presetUntuk, ringkasZona, urutKodeZona, type StatusBaris } from '@/lib/borongan'
 import {
   buatLembar,
@@ -240,7 +239,7 @@ export default function BoronganClient({ projectId, data, labours }: { projectId
       </div>
 
       {/* kepala lembar */}
-      <KepalaLembar projectId={projectId} sheet={sheet} labours={labours} jalan={jalan} pending={pending} />
+      <KepalaLembar projectId={projectId} sheet={sheet} labours={labours} jalan={jalan} pending={pending} adaBaris={data.items.length > 0} />
 
       {/* ringkasan */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -582,16 +581,14 @@ function Kpi({ label, nilai, catatan, gelap, warna }: { label: string; nilai: st
   )
 }
 
-function KepalaLembar({ projectId, sheet, labours, jalan, pending }: { projectId: string; sheet: Sheet; labours: { id: string; name: string }[]; jalan: Jalan; pending: boolean }) {
+function KepalaLembar({ projectId, sheet, labours, jalan, pending, adaBaris }: { projectId: string; sheet: Sheet; labours: { id: string; name: string }[]; jalan: Jalan; pending: boolean; adaBaris: boolean }) {
   const [f, setF] = useState({
     judul: sheet.judul,
     worker_name: sheet.worker_name ?? '',
     tanggal: sheet.tanggal,
     total: sheet.total_tulisan != null ? String(sheet.total_tulisan) : '',
     catatan: sheet.catatan ?? '',
-    foto: sheet.foto_urls ?? [],
   })
-  const [lihat, setLihat] = useState<string | null>(null)
   const lab = labours.find((l) => l.name.toLowerCase() === f.worker_name.trim().toLowerCase())
   return (
     <div className="glass grid gap-4 rounded-[24px] p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -660,7 +657,6 @@ function KepalaLembar({ projectId, sheet, labours, jalan, pending }: { projectId
                     tanggal: f.tanggal,
                     total_tulisan: angka(f.total),
                     catatan: f.catatan || null,
-                    foto_urls: f.foto,
                   }),
                 'Lembar disimpan.',
               )
@@ -671,29 +667,7 @@ function KepalaLembar({ projectId, sheet, labours, jalan, pending }: { projectId
           </button>
         </div>
       </div>
-      <div>
-        <p className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
-          <ImageIcon size={14} /> Foto kertas hitungan tukang ({f.foto.length})
-        </p>
-        <div className="mt-2 grid grid-cols-5 gap-2">
-          {f.foto.map((u) => (
-            <button key={u} onClick={() => setLihat(u)} className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-slate-900/10">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={u} alt="" className="h-full w-full object-cover transition group-hover:scale-105" />
-            </button>
-          ))}
-        </div>
-        <div className="mt-2">
-          <PhotoUploadInput name="foto_borongan" bucket="project-photos" multiple label="Tambah foto" onChange={(_, all) => setF((x) => ({ ...x, foto: [...new Set([...(sheet.foto_urls ?? []), ...all])] }))} />
-        </div>
-        <p className="mt-1 text-[11px] text-slate-400">Foto jadi bukti asli: kalau angka di layar dipertanyakan, kertasnya bisa dibuka di sini.</p>
-      </div>
-      {lihat && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" onClick={() => setLihat(null)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={lihat} alt="" className="max-h-[92vh] max-w-full rounded-2xl" />
-        </div>
-      )}
+      <BacaFotoPanel projectId={projectId} sheetId={sheet.id} foto={sheet.foto_urls ?? []} adaBaris={adaBaris} />
     </div>
   )
 }
